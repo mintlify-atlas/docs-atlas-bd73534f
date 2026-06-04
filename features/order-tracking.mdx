@@ -1,38 +1,43 @@
 ---
-title: "Tracking Customer Orders in the BodegaX Orders View"
+title: "BodegaX Pedidos Page: Hardcoded Orders Table Overview"
 sidebarTitle: "Orders"
-description: "Understand how the BodegaX Orders page displays active customer crate orders, role-based filtering, and navigation to per-order detail views."
+description: "Overview of the BodegaX Orders page, which displays a hardcoded static sample orders table and provides sidebar navigation — no live API calls are made."
 ---
 
-The Orders page (`/orders`), titled **Pedidos** in the interface, gives a consolidated view of active customer crate orders for the current day. Rendered inside an Angular Material card layout, the page presents a simple table with three informational columns — client name, crate quantity, and monetary total — plus a **Ver** link on each row that navigates to `/view` for the full order detail. Administrators can see all orders across every client, while standard users see only the orders associated with their own account. At the bottom of the page, the orange **Terminar Jornada** button allows admins to close out the day and generate the PDF sales report without navigating away.
-
-## Orders Table
-
-The orders table is structured with four columns:
-
-| Column | Label | Description |
-|--------|-------|-------------|
-| 1 | **Cliente** | The name of the client who placed the order |
-| 2 | **Cantidad (cajas)** | The number of crates in the order |
-| 3 | **Total** | The monetary total for the order |
-| 4 | *(action)* | A **Ver** link that navigates to `/view` for order detail |
-
-Each **Ver** link is rendered as an underlined anchor (`<u>`) bound to the `ver()` method and a `[routerLink]="'/view'"` directive, so clicking the link both invokes the component method and triggers Angular router navigation to the order detail page.
+The Orders page (`/orders`), titled **Pedidos** in the interface, presents a crate orders table inside an Angular Material card layout. In the current implementation the page contains **no API calls** — the component's `ngOnInit` is absent and `OrdersComponent` makes no HTTP requests. The table rows are hardcoded directly in the HTML template and always display the same two static sample entries: **Pacamar** (4 cajas, $240.000) and **La Primavera** (6 cajas, $360.000), with a static total footer row of 10 cajas and $600.000.
 
 <Note>
-  The **Ver** link on every order row navigates to the `/view` route, which renders the full detail breakdown for the selected order. Make sure the `/view` route is correctly configured in your Angular routing module before testing order navigation.
+  The data on the Orders page is hardcoded in the HTML template. It does not reflect live database records and is not filtered by client role. Both the client names and quantities are static placeholders that appear for every authenticated user, regardless of role.
 </Note>
 
-## Role-Based Order Visibility
+## Static Orders Table
 
-<Tabs>
-  <Tab title="Admin View">
-    When the logged-in user holds `role === 'admin'`, the orders table displays every active order across all clients. The admin can see client names, quantities, and totals for every entry, giving a complete picture of the day's pending fulfilment workload. The **Terminar Jornada** button is also visible to close the session.
-  </Tab>
-  <Tab title="User View">
-    When the logged-in user holds `role === 'user'`, the orders table is filtered to show only orders associated with their account. The **Terminar Jornada** button is hidden for users, as end-of-day operations are an admin-only action.
-  </Tab>
-</Tabs>
+The orders table always renders the following fixed data:
+
+| Cliente | Cantidad (cajas) | Total | Action |
+|---------|-----------------|-------|--------|
+| Pacamar | 4 | $240.000 | Ver |
+| La Primavera | 6 | $360.000 | Ver |
+| **Total** | **10** | **$600.000** | — |
+
+Each **Ver** link is rendered as an underlined anchor (`<u>`) bound to the `ver()` method and a `[routerLink]="'/view'"` directive, so clicking the link invokes `ver()` (which is currently an empty no-op) and triggers Angular router navigation to the `/view` route.
+
+## Component Behaviour
+
+`OrdersComponent` is a lightweight shell. It holds the session user in `user4` (parsed from `sessionStorage` key `bodegax`), manages the sidebar toggle state, and exposes the `shouldShowUserName` getter for conditionally displaying the user's name in the header. No HTTP client is injected and no data fetching occurs.
+
+The `terminar()` method, which is wired to the orange **Terminar Jornada** button in the template, throws `Error('Method not implemented.')` when called. The end-of-day report feature is **not functional** on the Orders page in the current source.
+
+```typescript
+// From orders.component.ts
+terminar() {
+  throw new Error('Method not implemented.');
+}
+```
+
+<Warning>
+  Clicking the **Terminar Jornada** button on the Orders page will throw an unhandled JavaScript error in the current implementation. The button is present in the template but the handler is not yet implemented. Do not use this button in production.
+</Warning>
 
 ## Page Layout
 
@@ -42,16 +47,6 @@ The Orders page wraps its content in an Angular Material `<mat-card>` component 
 - The logged-in user's name (`user4.nombre`) displayed in the top-right corner, conditionally shown based on the `shouldShowUserName` getter.
 
 The `shouldShowUserName` getter returns `true` when the sidebar is closed, the screen is not mobile, or the viewport exceeds 768 px — ensuring the username remains visible across common desktop and tablet breakpoints.
-
-## Terminar Jornada
-
-<Warning>
-  The **Terminar Jornada** button permanently closes the current day's session for the selected client and immediately triggers PDF report generation using jsPDF. This action cannot be undone from the Orders page. Once the PDF is downloaded, the day's data remains in the database but the working session is considered complete. Only administrators can see and use this button.
-</Warning>
-
-## Component Behaviour
-
-The `OrdersComponent` is intentionally lightweight — it holds the session user in `user4` (parsed from `sessionStorage` key `bodegax`), manages the sidebar toggle state via `sidebarOpen`, and delegates dialog and navigation actions to Angular Material and the Angular router respectively.
 
 <Accordion title="Responsive Sidebar Behaviour">
   The component initialises `isMobile` from `window.innerWidth <= 768` and attaches a `resize` event listener to keep this flag current as the user resizes the browser. When `isMobile` is `true` and `sidebarOpen` is `true`, the sidebar overlays the content; closing it returns the full width to the orders table. The `shouldShowUserName` getter reflects these states to keep the top-right username label visible whenever there is room.

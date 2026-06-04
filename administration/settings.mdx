@@ -1,10 +1,10 @@
 ---
-title: "BodegaX Application Settings and Configuration"
+title: "BodegaX Settings Page: Session and User Controls"
 sidebarTitle: "Settings"
-description: "Configure BodegaX system behaviour, manage sessions, control sidebar visibility, and understand browser and API requirements for administrators."
+description: "Understand the BodegaX Settings page: session management, sidebar controls, the Terminar Jornada flow, and the API base URL used across the application."
 ---
 
-The Settings page (`/settings`) is the administrative control centre for BodegaX. It surfaces user management tools, system controls such as the workday-termination flow, and sidebar navigation toggles — all in a single, auth-guarded view. Only users whose session carries `role: 'admin'` should access this page; regular warehouse users are directed away by the application's route and UI logic. This page covers session management, sidebar configuration, browser compatibility, screen-resolution requirements, and the API base URL — the operational details that keep BodegaX running smoothly day to day.
+The Settings page (`/settings`) is the administrative control centre for BodegaX. It surfaces user management tools, the workday-termination flow, and sidebar navigation toggles — all in a single, auth-guarded view. Only users whose session carries `role: 'admin'` should access this page; regular warehouse users are directed away by the application's route and UI logic. This page covers session management, sidebar configuration, browser compatibility, screen-resolution requirements, and the API base URL — the operational details that keep BodegaX running smoothly day to day.
 
 <Note>
   User creation, editing, and deletion are covered in depth on the [User Management](/administration/user-management) page. This page focuses on the broader system-level settings and configuration concerns.
@@ -18,7 +18,7 @@ The Settings route (`/settings`) is protected by `CheckLoginGuard`, which redire
 user5 = JSON.parse(sessionStorage.getItem("bodegax") || "{'role': ''}");
 ```
 
-The logged-in user's `nombre` field is displayed in the top-right corner of the page header. Admins also see the **Terminar Jornada** button, which is absent for `user`-role sessions.
+The logged-in user's `nombre` field is displayed in the top-right corner of the page header. The **Terminar Jornada** button is always present on this page — because the Settings page itself is the admin-only area, no additional `*ngIf` role check is applied to the button within the template.
 
 ## Session Management
 
@@ -26,7 +26,7 @@ BodegaX sessions live entirely in the browser's `sessionStorage` under the key `
 
 ### Logging Out
 
-Calling `AppService.logOut()` performs three actions atomically:
+Calling `AppService.logOut()` performs four actions in sequence:
 
 ```typescript
 logOut() {
@@ -86,7 +86,7 @@ openSidebar() {
 
 ### Mobile Sidebar Behaviour
 
-`SettingsComponent` also tracks the viewport width to adapt the layout for smaller screens:
+`SettingsComponent` tracks the viewport width to adapt the layout for smaller screens:
 
 ```typescript
 isMobile: boolean = window.innerWidth <= 768;
@@ -141,12 +141,12 @@ this.http.post("http://localhost:8080/admin/login",  { ... })
 
 ## Frequently Asked Settings Questions
 
-<Accordion title="How do I change the warehouse name displayed in the Settings header?">
-  The **Nombre de Bodega** text field visible in the Settings page is present in the HTML template but its save functionality (`guardar()`) is not yet implemented in the current version of the codebase. The field exists as a UI placeholder for a future configuration feature. For now, the warehouse name displayed in the header is taken from the authenticated user's `nombre` field stored in `sessionStorage['bodegax']`.
+<Accordion title="What is the 'Nombre de Bodega' field on the Settings page?">
+  The Settings page displays a **Nombre de Bodega** heading and a text input labelled **Bodega** in the HTML template. However, the corresponding `guardar()` method in `SettingsComponent` is currently an empty stub with no implementation — clicking save has no effect. The input exists as a UI placeholder for a future configuration feature. The warehouse name shown in the page header comes from the authenticated user's `nombre` field stored in `sessionStorage['bodegax']`.
 </Accordion>
 
 <Accordion title="Why do I see 'Terminar Jornada' on the Settings page?">
-  **Terminar Jornada** (End Workday) is an admin-only action available throughout the BodegaX interface, including the Settings page. Clicking it opens the `TerminarJornada` dialog, which processes end-of-day operations for all active warehouse clients. Regular `user`-role accounts do not see this button because the template conditionally renders it based on the session role.
+  **Terminar Jornada** (End Workday) is an admin action available on the Settings page. Clicking it opens the `TerminarJornada` dialog, which processes end-of-day operations for active warehouse clients. The Settings page is itself restricted to admin sessions, so the button is always rendered on this page without an additional role check in the template.
 </Accordion>
 
 <Accordion title="Can two admins be logged in at the same time?">
@@ -175,9 +175,10 @@ this.http.post("http://localhost:8080/admin/login",  { ... })
 | `user5` | `object` | Parsed session object from `sessionStorage['bodegax']`; provides `nombre` for the header. |
 | `ngOnInit()` | `void` | Lifecycle hook — calls `getUsers()` to pre-populate the user table. |
 | `getUsers()` | `void` | Issues `GET /admin/all` and assigns the response to `usuarios`. |
-| `crear()` | `void` | Opens `UserFormDialog` with no data (new-user mode). |
-| `editar(user)` | `void` | Opens `UserFormDialog` pre-filled with the selected user's data (edit mode). |
-| `eliminar(user)` | `void` | Opens `ConfirmDialog`; on confirmation issues `DELETE /admin/delete` with the user in the body. |
+| `crear()` | `void` | Opens `UserFormDialog` with no data (new-user mode). Does not subscribe to `afterClosed()`. |
+| `editar(user)` | `void` | Opens `UserFormDialog` pre-filled with the selected user's data; subscribes to `afterClosed()` to refresh the table. |
+| `eliminar(user)` | `void` | Opens `ConfirmDialog`; on confirmation issues `DELETE /admin/delete` with the user in the body, then refreshes the table. |
 | `terminar()` | `void` | Opens `TerminarJornada` dialog for end-of-day workday closure. |
+| `guardar()` | `void` | Stub method — currently empty, not yet implemented. |
 | `openSidebar()` | `void` | Calls `AppService.toggleSidebar()` and flips the local `sidebarOpen` flag. |
 | `shouldShowUserName` | `boolean` (getter) | Returns `true` when the username label should be visible based on sidebar and viewport state. |

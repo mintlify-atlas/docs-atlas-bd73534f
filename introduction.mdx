@@ -1,7 +1,7 @@
 ---
-title: "BodegaX: Warehouse Management for Beer Distributors"
+title: "BodegaX: Beer Warehouse Management for Distributors"
 sidebarTitle: "Introduction"
-description: "Discover how BodegaX streamlines beer warehouse operations with role-based access, real-time inventory control, order tracking, and automated end-of-day PDF reporting."
+description: "BodegaX streamlines beer warehouse operations with role-based access, real-time inventory control, order tracking, and PDF shift reports."
 ---
 
 BodegaX is a full-stack web application purpose-built for beer warehouse distributors. It replaces error-prone manual processes — spreadsheets, paper logs, and phone-based order coordination — with a centralized platform that gives both warehouse administrators and client users a real-time, role-appropriate view of every crate, sale, and transaction moving through the operation. Built on Angular 17, Spring Boot, and PostgreSQL, BodegaX is designed to be deployed on-premises or in the cloud, and is ready for production use today.
@@ -55,11 +55,11 @@ BodegaX is built on a conventional three-tier architecture with well-supported, 
 | PDF Generation | jsPDF + jsPDF-AutoTable | 2.5.x / 3.8.x |
 | Backend API | Spring Boot | 3.x (Java 17+) |
 | Database | PostgreSQL | 14+ |
-| Authentication | JWT stored in `sessionStorage` | — |
+| Authentication | Session object in `sessionStorage` | — |
 | Reactive State | RxJS BehaviorSubject | 7.8.x |
 
 <Note>
-  Authentication tokens are stored in the browser's `sessionStorage` under the key `bodegax` as a JSON object. The session is automatically cleared when the browser tab is closed, providing an additional layer of protection for shared workstations common in warehouse environments.
+  The authenticated user's session data is stored in the browser's `sessionStorage` under the key `bodegax` as a plain JSON object — no JWT bearer tokens are issued or stored by the Angular frontend. The session is automatically cleared when the browser tab is closed, providing an additional layer of protection for shared workstations common in warehouse environments.
 </Note>
 
 ## Explore the Documentation

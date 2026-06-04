@@ -35,7 +35,7 @@ constructor(private router: Router) {
 
 ## The AppService Reactive State Pattern
 
-`AppService` uses RxJS `BehaviorSubject` to hold the three pieces of global state that all components share. Components and guards never read `sessionStorage` directly — they subscribe to the public observable getters instead.
+`AppService` uses RxJS `BehaviorSubject` to hold the pieces of global state that all components share. Components and guards never read `sessionStorage` directly — they subscribe to the public observable getters instead.
 
 ```typescript
 @Injectable({ providedIn: 'root' })
@@ -77,7 +77,7 @@ export class AppService {
 ```
 
 <Note>
-  The `BehaviorSubject` pattern means any component that subscribes to `role$` immediately receives the current value — there is no need to wait for an async event. This is what powers instant sidebar and button visibility updates when a session is restored after a refresh.
+  The `isLogged` BehaviorSubject is initialised to `true` at declaration time, but the `AppService` constructor immediately overrides it based on the actual contents of `sessionStorage`. The initial `true` value is never visible to subscribers because the constructor runs synchronously before any subscription can occur.
 </Note>
 
 ## Route Guards
@@ -86,7 +86,7 @@ BodegaX ships two Angular route guards that use `isLogged$` to protect the appli
 
 <CardGroup cols={2}>
   <Card title="CheckLoginGuard" icon="lock">
-    Applied to `/home` and `/`. If `isLogged$` emits `false` the guard navigates to `/login` and returns `false`, blocking the route. Authenticated users pass through and receive `true`.
+    Applied to protected routes such as `/` and `/settings`. If `isLogged$` emits `false`, the guard navigates to `/login` and returns `false`, blocking the route. Authenticated users pass through and receive `true`.
   </Card>
   <Card title="CheckNotLoginGuard" icon="door-open">
     Applied to `/login`. If `isLogged$` emits `true` (user is already authenticated), the guard redirects to `/` and returns `false`. Unauthenticated visitors receive `true` and can access the login page normally.
@@ -149,12 +149,10 @@ Components subscribe to `role$` and use Angular's `*ngIf` directive to condition
 |---------|:--------------:|:-------------:|
 | View Settings page (`/settings`) | ✅ | ❌ |
 | Create / edit / delete users | ✅ | ❌ |
-| **Despachar Caja** (dispatch a crate) | ✅ | ❌ |
-| **Recibir** inventory | ✅ | ❌ |
 | **Terminar Jornada** (close the workday) | ✅ | ❌ |
 | View all clients' order history | ✅ | ❌ |
 | **Solicitar Caja** (request a crate) | ❌ | ✅ |
-| View own history (filtered by `uuid_cliente`) | ❌ | ✅ |
+| View own history | ❌ | ✅ |
 | Self-register at `/register` | ✅ | ✅ |
 | View inventory / product listing | ✅ | ✅ |
 
@@ -164,7 +162,7 @@ A typical admin-only button in a BodegaX template looks like:
 
 ```html
 <!-- Only rendered when the active role is 'admin' -->
-<button *ngIf="role == 'admin'" mat-raised-button color="warn" (click)="terminar()">
+<button *ngIf="role == 'admin'" mat-raised-button color="primary" (click)="terminar()">
   <img src="/assets/terminar.png"> Terminar Jornada
 </button>
 
@@ -193,7 +191,7 @@ ngOnInit(): void {
 </Accordion>
 
 <Accordion title="What role does a self-registered user receive?">
-  Every account created through `/register` or the Settings page dialog receives `role: 'user'` — it is hard-coded in the `POST /admin/create` request body. There is no way to self-register as an admin.
+  Every account created through `/register` or the Settings page dialog receives `role: 'user'` — it is hard-coded in the `POST /admin/create` request body on the frontend. There is no way to self-register as an admin.
 </Accordion>
 
 <Accordion title="What happens if the session is tampered with?">
@@ -206,7 +204,7 @@ ngOnInit(): void {
 
 ## Session Lifecycle Summary
 
-```
+```text
 Browser opens BodegaX
        │
        ▼

@@ -1,29 +1,31 @@
 ---
 title: "Generating End-of-Day PDF Reports with Terminar Jornada"
 sidebarTitle: "End-of-Day Report"
-description: "Step-by-step guide to generating consolidated client sales PDF reports in BodegaX using the Terminar Jornada dialog, jsPDF, and jspdf-autotable."
+description: "Step-by-step guide to generating consolidated client sales PDF reports in BodegaX using the TerminarJornada dialog, jsPDF, and jspdf-autotable libraries."
 ---
 
-The **Terminar Jornada** (End of Day) feature allows administrators to close out the working day by generating a consolidated PDF sales report for a selected client. The report is produced entirely in the browser using [jsPDF](https://github.com/parallax/jsPDF) (`^2.5.2`) and [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable) (`^3.8.4`) — no server-side rendering is involved. The resulting file, `Jornada.pdf`, is downloaded directly to the user's machine the moment the admin clicks **Confirmar**. The **Terminar Jornada** button is available on the Home, Orders, History, and Management pages, always restricted to users with `role === 'admin'`.
+The **Terminar Jornada** (End of Day) feature allows administrators to close out the working day by generating a consolidated PDF sales report for a selected client. The report is produced entirely in the browser using [jsPDF](https://github.com/parallax/jsPDF) and [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable) — no server-side rendering is involved. The resulting file, `Jornada.pdf`, is downloaded directly to the user's machine the moment the admin clicks **Confirmar**.
 
 <Note>
-  The `TerminarJornada` component depends on `jsPDF ^2.5.2` and `jspdf-autotable ^3.8.4`. Confirm these packages are present in your `package.json` before deploying. The component imports them as `import { jsPDF } from "jspdf"` and `import autoTable from 'jspdf-autotable'`.
+  The `TerminarJornada` component imports `jsPDF` as `import { jsPDF } from "jspdf"` and `import autoTable from 'jspdf-autotable'`. Confirm both packages are present in your `package.json` before deploying.
 </Note>
 
-## Triggering the Dialog
+## Where Terminar Jornada Is Available
+
+The **Terminar Jornada** button appears on multiple pages, but its functional status differs between them:
 
 <CardGroup cols={2}>
   <Card title="Home Page" icon="house">
-    The orange **Terminar Jornada** button on `/home` calls `terminar()`, which opens `TerminarJornada` with the full client list and `title: ''`.
-  </Card>
-  <Card title="Orders Page" icon="clipboard-list">
-    The same button on `/orders` calls `terminar()` but is visible only when `user.role === 'admin'`. The dialog receives the same client list.
+    The orange **Terminar Jornada** button on `/home` is rendered only when `user.role === 'admin'`. Clicking it calls `terminar()`, which opens `TerminarJornada` passing `this.clientes` and `title: ''`. This is the fully wired implementation.
   </Card>
   <Card title="History Page" icon="clock-rotate-left">
-    On `/history`, the button is conditionally rendered with `*ngIf="user2.role === 'admin'"` and passes `this.client` (already fetched) to the dialog.
+    On `/history`, the button is conditionally rendered with `*ngIf="user2.role === 'admin'"` and calls `terminar()`, which attempts `this.dialog.open(TerminarJornada, ...)` with `this.client`. However, `MatDialog` is not injected in `HistoryComponent`'s constructor — `dialog` is typed `any` — so this call fails at runtime.
   </Card>
   <Card title="Management Page" icon="warehouse">
-    The **Terminar Jornada** button on `/management` is also admin-only, ensuring warehouse operators can close the day without switching pages.
+    The **Terminar Jornada** button is present in the `/management` template, but the `terminar()` handler is an empty stub (`terminar() { }`). No dialog is opened and no PDF is generated from this page.
+  </Card>
+  <Card title="Orders Page" icon="clipboard-list">
+    The button is rendered in the `/orders` template, but `terminar()` throws `Error('Method not implemented.')`. The end-of-day feature is not functional on the Orders page.
   </Card>
 </CardGroup>
 
@@ -31,11 +33,12 @@ The **Terminar Jornada** (End of Day) feature allows administrators to close out
 
 <Steps>
   <Step title="Dialog Opens — Four Data Fetches">
-    When `TerminarJornada` is constructed, it immediately chains four HTTP GET requests:
+    When `TerminarJornada` is constructed, it immediately chains four HTTP GET requests in its constructor:
+
     1. `GET /admin/all` → `this.client` (all users, used to resolve client names)
     2. `GET /ventas/all` → `this.history` (all sales, each enriched with a `cliente` name)
     3. `GET /productos/all` → `this.productos` (all products, used to resolve product names)
-    4. `GET /producto-ventas/all` → `this.productoventas` (all line items, enriched with `producto` name and grouped into `venta.detalle`)
+    4. `GET /producto-ventas/all` → `this.productoventas` (all line items, enriched with `produto` name and grouped into `venta.detalle`)
   </Step>
   <Step title="Admin Selects a Client">
     The dialog presents a dropdown populated from `this.clientes` (passed as dialog data from the parent component). The admin selects the client whose report they want to generate. The selection is bound to `clienteSelected` (the client's `uuid`).
@@ -77,16 +80,16 @@ The **Terminar Jornada** (End of Day) feature allows administrators to close out
     To avoid duplicating product rows when the same beer appears across multiple sales, a `Map` keyed by product name consolidates all quantities and totals:
 
     ```typescript
-    let myMap = new Map<string, { cantidad: number; total: number }>();
+    let myMap = new Map();
 
     ventas.forEach(v => {
       v.detalle.forEach((d: any) => {
-        if (myMap.has(d.producto)) {
-          const found = myMap.get(d.producto)!;
+        if (myMap.has(d.produto)) {
+          const found = myMap.get(d.produto);
           found.cantidad += d.cantidad;
           found.total    += d.total_parcial;
         } else {
-          myMap.set(d.producto, {
+          myMap.set(d.produto, {
             cantidad: d.cantidad,
             total:    d.total_parcial
           });
@@ -109,7 +112,7 @@ The **Terminar Jornada** (End of Day) feature allows administrators to close out
 
     ```typescript
     autoTable(doc, {
-      head: [['Producto', 'cantidad', 'total']],
+      head: [['Produto', 'cantidad', 'total']],
       body: rows,
       margin: { top: 50 },
     });
@@ -124,13 +127,13 @@ The **Terminar Jornada** (End of Day) feature allows administrators to close out
 ## PDF Structure Reference
 
 | Section | Content | Position |
-|---------|---------|----------|
+|---------|---------|---------|
 | Admin name | `user.nombre` — centred | y = 10 |
 | Admin ID | `user.id` — centred | y = 20 |
 | Admin address | `user.direccion` — centred | y = 30 |
 | Client name | `cliente: {client.nombre}` — left | y = 40 |
 | Client UUID | `ID Cliente: {client.uuid}` — left | y = 50 |
-| Product table | `autoTable` with Producto / cantidad / total columns | top margin = 50 |
+| Product table | `autoTable` with Produto / cantidad / total columns | top margin = 50 |
 
 ## Empty Sales Behaviour
 

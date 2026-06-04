@@ -1,14 +1,14 @@
 ---
-title: "Testing Strategy and Test Cases for BodegaX"
+title: "BodegaX Testing Strategy: Unit, API, and E2E Test Cases"
 sidebarTitle: "Testing"
-description: "Complete testing plan for BodegaX: Karma/Jasmine unit tests, Postman API tests, Selenium automation, JMeter performance, and OWASP ZAP security scans."
+description: "BodegaX multi-layer testing plan: Karma/Jasmine unit tests, Postman API validation, and recommended tools for load, E2E, and security scanning."
 ---
 
 BodegaX follows a multi-layered testing strategy that covers unit tests at the Angular component level, API contract validation, end-to-end UI automation, load testing, and security scanning. Every module — authentication, inventory, orders, user administration, and reporting — has defined test cases with explicit inputs and expected outcomes, ensuring the application reaches production in a verified and stable state.
 
 ## Test Environment Setup
 
-The Angular frontend uses **Karma** as the test runner paired with the **Jasmine** behavior-driven framework. Both are installed as dev dependencies in `package.json` alongside Chrome Launcher (for headless browser execution) and a coverage reporter.
+The Angular frontend uses **Karma** as the test runner paired with the **Jasmine** behavior-driven framework. Both are installed as dev dependencies in `package.json` alongside Chrome Launcher (for headless browser execution), a coverage reporter, and an HTML reporter.
 
 | Package | Version |
 |---|---|
@@ -16,6 +16,7 @@ The Angular frontend uses **Karma** as the test runner paired with the **Jasmine
 | `karma-jasmine` | ~5.1.0 |
 | `karma-chrome-launcher` | ~3.2.0 |
 | `karma-coverage` | ~2.2.0 |
+| `karma-jasmine-html-reporter` | ~2.1.0 |
 | `jasmine-core` | ~5.1.0 |
 | `@types/jasmine` | ~5.1.0 |
 
@@ -105,7 +106,7 @@ Other spec files in the project follow the same pattern: `app.component.spec.ts`
 
 ## Functional Test Cases
 
-The test plan organizes functional cases into five modules. All cases listed below have been executed and verified (✅).
+The test plan organizes functional cases into five modules. The table below reflects the status documented in the project's test plan; AU-04 and REP-02 are backend-dependent or planned features — see the notes beneath each section.
 
 ### Authentication & Security
 
@@ -122,9 +123,10 @@ The test plan organizes functional cases into five modules. All cases listed bel
     **Input:** Authenticated user clicks logout  
     **Expected:** Session cleared; redirect to `/login`
   </Card>
-  <Card title="AU-04 — Account Lockout" icon="lock">
+  <Card title="AU-04 — Account Lockout (Planned)" icon="lock">
     **Input:** 5 consecutive failed login attempts  
-    **Expected:** Temporary account lock applied
+    **Expected:** Temporary account lock applied  
+    **Note:** This is a backend requirement (Spring Boot). It is not implemented in the current Angular frontend source.
   </Card>
 </CardGroup>
 
@@ -159,22 +161,24 @@ The test plan organizes functional cases into five modules. All cases listed bel
 | ID | Test Case | Input | Expected Result |
 |---|---|---|---|
 | REP-01 | Generate sales report | Date range | Report generated correctly |
-| REP-02 | Export report to Excel | Report data | `.xlsx` file downloaded |
+| REP-02 | Export report to Excel | Report data | `.xlsx` file downloaded — **Planned** (RF08 is classified as "Ideal" in the project specification; PDF export via `jspdf` is the currently confirmed export format) |
 
 ## Test Tooling Overview
+
+The following tools are defined in the project's test plan as recommended tools for each testing layer. Karma and Jasmine are the only tools confirmed as installed dependencies in the current repository.
 
 <CardGroup cols={2}>
   <Card title="Postman" icon="paper-plane">
     **API testing.** Each Spring Boot REST endpoint is validated for correct HTTP status codes, response shapes, and error handling under both valid and invalid inputs.
   </Card>
   <Card title="Selenium" icon="browser">
-    **Frontend automation.** End-to-end browser flows — login, inventory edits, order creation — are scripted and replayed against the running Angular app.
+    **Frontend automation (recommended).** End-to-end browser flows — login, inventory edits, order creation — can be scripted and replayed against the running Angular app.
   </Card>
   <Card title="Apache JMeter" icon="gauge-high">
-    **Performance testing.** Load scenarios simulate up to 500 concurrent users to verify the 2-second response-time SLA defined in the non-functional requirements.
+    **Performance testing (recommended).** Load scenarios simulate up to 500 concurrent users to verify the 2-second response-time SLA defined in the non-functional requirements.
   </Card>
   <Card title="OWASP ZAP" icon="shield-halved">
-    **Security scanning.** Automated active scans detect SQL injection, XSS, and CSRF attack surfaces before each production release.
+    **Security scanning (recommended).** Automated active scans detect SQL injection, XSS, and CSRF attack surfaces before each production release.
   </Card>
 </CardGroup>
 
@@ -185,7 +189,7 @@ The test plan organizes functional cases into five modules. All cases listed bel
 </Accordion>
 
 <Accordion title="Integration Tests">
-  Integration tests confirm that the Angular frontend and Spring Boot backend communicate correctly over REST/JSON. This includes verifying that JWT tokens are correctly sent, that the PostgreSQL schema matches the API's expected payloads, and that cascading operations (e.g., cancelling an order updates inventory stock) work end-to-end.
+  Integration tests confirm that the Angular frontend and Spring Boot backend communicate correctly over REST/JSON. The Angular frontend passes identity via body fields (such as `uuid_admin` and `uuid_cliente`) rather than Authorization headers. These tests verify that the PostgreSQL schema matches the API's expected payloads and that cascading operations (e.g., cancelling an order updates inventory stock) work end-to-end.
 </Accordion>
 
 <Accordion title="Usability Tests">
@@ -193,11 +197,11 @@ The test plan organizes functional cases into five modules. All cases listed bel
 </Accordion>
 
 <Accordion title="Security Tests">
-  OWASP ZAP performs automated active scans against a staging deployment. Penetration testers also manually probe authentication endpoints for token leakage, privilege escalation, and injection vectors.
+  OWASP ZAP (recommended) performs automated active scans against a staging deployment. Penetration testers also manually probe authentication endpoints for token leakage, privilege escalation, and injection vectors.
 </Accordion>
 
 <Accordion title="Performance Tests">
-  JMeter scenarios ramp up to 500 concurrent virtual users over a 10-minute window. Each simulated user authenticates, queries inventory, and creates an order. All server response times must remain below 2 seconds, and no errors may occur above a 0.1% threshold.
+  JMeter (recommended) scenarios ramp up to 500 concurrent virtual users over a 10-minute window. Each simulated user authenticates, queries inventory, and creates an order. All server response times must remain below 2 seconds, and no errors may occur above a 0.1% threshold.
 </Accordion>
 
 ## Acceptance Criteria

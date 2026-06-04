@@ -1,14 +1,14 @@
 ---
 title: "Security Architecture and Data Protection in BodegaX"
 sidebarTitle: "Security"
-description: "BodegaX security model: JWT auth, sessionStorage sessions, bcrypt passwords, AES-256 encryption, Angular route guards, and HTTPS transport requirements."
+description: "BodegaX security: Angular route guards, sessionStorage sessions, role-based access control, bcrypt password hashing, AES-256 encryption, and HTTPS."
 ---
 
 BodegaX applies a defence-in-depth security model across every layer of the stack. The Angular frontend enforces route-level access control through injectable guards, stores session state exclusively in `sessionStorage`, and filters UI elements by role. The Spring Boot backend validates JWT tokens on every protected endpoint, hashes passwords with bcrypt, encrypts sensitive data with AES-256, and defends against SQL injection, XSS, and CSRF at the API boundary. Together these controls satisfy the non-functional security requirements defined in the project specification.
 
 ## Authentication & Session Management
 
-BodegaX uses **session-based authentication on the client** backed by **JWT token exchange** with the Spring Boot API. When a user successfully logs in, the backend returns a JWT and the frontend persists a session object in `sessionStorage` under the key `'bodegax'`.
+BodegaX uses **session-based state management on the client** backed by **JWT authentication** on the Spring Boot backend. When a user successfully logs in, the Angular frontend persists a session object in `sessionStorage` under the key `'bodegax'`. JWT validation is handled entirely by the backend; the Angular source does not store or forward a JWT token — it passes user identity via body fields (such as `uuid_admin` and `uuid_cliente`) on subsequent API requests.
 
 ### Session Object Structure
 
@@ -22,14 +22,14 @@ BodegaX uses **session-based authentication on the client** backed by **JWT toke
 }
 ```
 
-This object is read throughout the application to drive role-based UI rendering and to attach identity information to outbound API requests. On logout, it is completely removed:
+This object is read throughout the application to drive role-based UI rendering and to attach identity information to outbound API request bodies. On logout, it is completely removed from `sessionStorage` and the relevant `BehaviorSubject` observables are reset to their default unauthenticated state:
 
 ```typescript
 sessionStorage.removeItem('bodegax');
 ```
 
 <Warning>
-  The API base URL in the current frontend source is set to `http://localhost:8080`. This unencrypted HTTP address is only appropriate for local development. Before deploying to any staging or production environment, every API call must be updated to an `https://` endpoint. Transmitting JWTs or user credentials over plain HTTP exposes them to interception.
+  The API base URL in the current frontend source is set to `http://localhost:8080`. This unencrypted HTTP address is only appropriate for local development. Before deploying to any staging or production environment, every API call must be updated to an `https://` endpoint. Transmitting credentials or session identifiers over plain HTTP exposes them to interception.
 </Warning>
 
 ## Route Guards
@@ -71,7 +71,7 @@ export class CheckLoginGuard implements CanActivate {
 
 ### `CheckNotLoginGuard` — Protects Public Routes
 
-The companion guard prevents already-authenticated users from accessing the login page. If a logged-in user attempts to navigate to `/login`, they are redirected back to their dashboard. This prevents session duplication and token conflicts.
+The companion guard prevents already-authenticated users from accessing the login page. If a logged-in user attempts to navigate to `/login`, they are redirected back to their dashboard. This prevents session duplication.
 
 <Tip>
   If BodegaX is ever migrated from `sessionStorage` to cookie-based session management, make sure each cookie is set with both the `Secure` flag (HTTPS-only transmission) and the `HttpOnly` flag (inaccessible to JavaScript). This eliminates the XSS attack surface for session hijacking. `SameSite=Strict` or `SameSite=Lax` should also be set to prevent CSRF token leakage.
@@ -96,7 +96,7 @@ Role enforcement at the UI level is a convenience measure. The **Spring Boot bac
 
 All user passwords are **hashed with bcrypt** on the Spring Boot backend before being persisted to PostgreSQL. bcrypt is an adaptive one-way function: the cost factor can be increased as hardware improves, keeping brute-force attacks computationally expensive. Plaintext passwords are never stored or logged.
 
-The `UserFormDialog` component (used by administrators to create or edit users) sends the `password` field to the backend over the API:
+The user creation flow sends the `password` field to the backend over the API:
 
 ```typescript
 this.http.post("http://localhost:8080/admin/create", {
@@ -108,16 +108,16 @@ this.http.post("http://localhost:8080/admin/create", {
 });
 ```
 
-The backend receives this payload and runs it through bcrypt before the `INSERT` or `UPDATE` query executes.
+The backend receives this payload and runs it through bcrypt before the `INSERT` or `UPDATE` query executes. Note that there is no `Authorization` header set in these calls — the Angular frontend does not attach Bearer tokens; JWT validation is a server-side concern.
 
 ## Data Encryption
 
 <CardGroup cols={2}>
   <Card title="AES-256 at Rest" icon="database">
-    Sensitive data stored in PostgreSQL is encrypted using **AES-256**. This satisfies requirement **RNF08** and the security constraint **RS02**, ensuring that even direct database access does not expose readable personal or financial data.
+    Sensitive data stored in PostgreSQL is encrypted using **AES-256**. This satisfies requirement **RNF08** and the security constraint **RS02**, ensuring that even direct database access does not expose readable personal or financial data. This is a backend responsibility.
   </Card>
   <Card title="bcrypt for Passwords" icon="key">
-    User passwords are individually salted and hashed via **bcrypt** before persistence. This satisfies **RS02** and ensures that a database breach does not compromise user credentials.
+    User passwords are individually salted and hashed via **bcrypt** before persistence. This satisfies **RS02** and ensures that a database breach does not compromise user credentials. This is a backend responsibility.
   </Card>
 </CardGroup>
 
@@ -142,10 +142,10 @@ The following protections are implemented at the backend and satisfy requirement
     Angular's template engine escapes all dynamic content by default. Data bound into the DOM via `{{ }}` interpolation is HTML-escaped, preventing injected scripts from executing.
   </Card>
   <Card title="CSRF" icon="rotate">
-    The backend enforces CSRF protection on all state-changing endpoints. Since JWTs are sent in `Authorization` headers rather than cookies by default, CSRF attack surface is further reduced.
+    The backend enforces CSRF protection on all state-changing endpoints. The Angular frontend does not use cookies or Authorization headers for session transport — identity is passed via request body fields — which further limits the traditional CSRF attack surface.
   </Card>
-  <Card title="Account Lockout" icon="lock">
-    After 5 consecutive failed login attempts (test case AU-04), the account is temporarily locked, mitigating credential-stuffing and brute-force attacks.
+  <Card title="Account Lockout (Planned)" icon="lock">
+    Test case AU-04 specifies that 5 consecutive failed login attempts should trigger a temporary account lock. This is a backend requirement (Spring Boot) and is not present in the current Angular frontend source.
   </Card>
 </CardGroup>
 
@@ -156,21 +156,25 @@ The following requirements are drawn directly from the project specification:
 | ID | Requirement | Status |
 |---|---|---|
 | RNF07 | All users authenticate with secure credentials and hold appropriate permissions | ✅ Implemented |
-| RNF08 | Sensitive information stored with AES-256 encryption | ✅ Implemented |
+| RNF08 | Sensitive information stored with AES-256 encryption | ✅ Backend requirement |
 | RNF09 | Protection against SQL injection, XSS, and CSRF attacks | ✅ Implemented |
 | RS01 | System access requires authentication | ✅ Enforced via guards |
-| RS02 | Passwords hashed with bcrypt; sensitive data encrypted with AES-256 | ✅ Implemented |
+| RS02 | Passwords hashed with bcrypt; sensitive data encrypted with AES-256 | ✅ Backend requirement |
 | RS03 | HTTPS required for all client-server communication | ⚠️ Required for production |
 | RS04 | Compliance with Ley 1581 de 2012 on personal data protection | ✅ See Legal page |
 
 ## Performance Security
 
-The system is designed to handle up to **500 concurrent authenticated users** while maintaining a **2-second maximum response time** (constraint RR01/RR02). These thresholds are validated by JMeter load tests. Exceeding capacity limits could open denial-of-service risk; horizontal scaling via GCP Cloud Run or AWS ECS is the recommended mitigation.
+The system is designed to handle up to **500 concurrent authenticated users** while maintaining a **2-second maximum response time** (constraint RR01/RR02). These thresholds are defined in the project specification and are recommended to be validated by JMeter load tests. Exceeding capacity limits could open denial-of-service risk; horizontal scaling via GCP Cloud Run or AWS ECS is the recommended mitigation.
 
 ## Security FAQ
 
 <Accordion title="Where is the user session stored and how is it cleared?">
-  The session is stored in the browser's `sessionStorage` under the key `'bodegax'`. It contains the user's UUID, display name, role, numeric ID, and address. On logout, `sessionStorage.removeItem('bodegax')` is called, completely removing the object. Because `sessionStorage` is scoped to the browser tab and cleared when the tab is closed, there is no persistent token left on the device after a session ends.
+  The session is stored in the browser's `sessionStorage` under the key `'bodegax'`. It contains the user's UUID, display name, role, numeric ID, and address. On logout, `sessionStorage.removeItem('bodegax')` is called, completely removing the object, and the application's `BehaviorSubject` observables are reset to their unauthenticated defaults. Because `sessionStorage` is scoped to the browser tab and cleared when the tab is closed, there is no persistent token left on the device after a session ends.
+</Accordion>
+
+<Accordion title="Does the Angular frontend send JWT tokens in request headers?">
+  No. The Angular frontend does not set `Authorization` or `Bearer` headers on any HTTP request, and no `HttpInterceptor` exists in the source to do so. JWT validation is handled entirely on the Spring Boot backend. The Angular application passes user identity to the API via body fields such as `uuid_admin` and `uuid_cliente`. This means the frontend treats the backend's authentication mechanism as opaque — it relies on the session object stored in `sessionStorage` for local state decisions.
 </Accordion>
 
 <Accordion title="What happens if a user tries to access a protected route without logging in?">
@@ -182,9 +186,9 @@ The system is designed to handle up to **500 concurrent authenticated users** wh
 </Accordion>
 
 <Accordion title="Is bcrypt alone sufficient for password protection?">
-  bcrypt is the industry-standard algorithm for password storage and is considered sufficient when an adequate cost factor is configured. BodegaX complements bcrypt storage with transport encryption (HTTPS in production) and the account lockout policy (AU-04) that blocks brute-force discovery of passwords at the login endpoint.
+  bcrypt is the industry-standard algorithm for password storage and is considered sufficient when an adequate cost factor is configured. BodegaX complements bcrypt storage with transport encryption (HTTPS in production). An account lockout policy (AU-04) is specified as a backend requirement to block brute-force attacks at the login endpoint but is not yet confirmed as implemented in the current codebase.
 </Accordion>
 
 <Accordion title="What data privacy laws does BodegaX comply with?">
-  BodegaX is designed to comply with **Ley 1581 de 2012** (Colombia's personal data protection law) and the **GDPR** (EU General Data Protection Regulation). These laws govern the collection, storage, and processing of personal data such as user names, IDs, and addresses. See the [Legal page](/technical/legal) for full compliance details.
+  BodegaX is designed to comply with **Ley 1581 de 2012** (Colombia's personal data protection law), **Ley 1266 de 2008** (Hábeas Data), and the **GDPR** (EU General Data Protection Regulation) where applicable. These laws govern the collection, storage, and processing of personal data such as user names, IDs, and addresses. See the [Legal page](/technical/legal) for full compliance details.
 </Accordion>

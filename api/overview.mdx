@@ -1,14 +1,14 @@
 ---
-title: "BodegaX REST API Overview and Base URL"
+title: "BodegaX REST API — Overview, Base URL, and Endpoints"
 sidebarTitle: "Overview"
-description: "Complete reference for the BodegaX REST API: base URL, content types, session-based authentication, and all four resource groups."
+description: "Complete reference for the BodegaX REST API: base URL, content types, session-based authentication, and the full endpoint index across all resource groups."
 ---
 
 BodegaX exposes a Spring Boot REST API that the Angular 17 frontend communicates with exclusively. All warehouse operations — from user authentication to recording beer crate sales — are driven through this API. Every request and response body uses JSON, and the server runs locally at `http://localhost:8080` during development. There are no versioned URL prefixes; resources are addressed directly under their group paths.
 
 ## Base URL
 
-```
+```text
 http://localhost:8080
 ```
 
@@ -18,7 +18,7 @@ All endpoint paths below are relative to this base URL. In a production deployme
 
 Set the `Content-Type` header to `application/json` on every request that includes a body (`POST`, `PUT`, `DELETE` with body). `GET` requests require no headers beyond standard defaults.
 
-```bash
+```http
 Content-Type: application/json
 ```
 

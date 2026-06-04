@@ -1,7 +1,7 @@
 ---
-title: "Get Started with BodegaX in Minutes"
+title: "BodegaX Quickstart: Run the App in Under 10 Minutes"
 sidebarTitle: "Quickstart"
-description: "Install prerequisites, clone the frontend and backend repositories, configure PostgreSQL, and log in to a running BodegaX instance with a single curl command."
+description: "Set up the Angular 17 frontend and Spring Boot backend locally, configure PostgreSQL, and make your first authenticated login to BodegaX."
 ---
 
 This guide walks you through every step required to run BodegaX locally — from installing system prerequisites to making your first authenticated API call. By the end, you will have both the Angular frontend and the Spring Boot backend running simultaneously, and you will be able to log in as an administrator through the browser.
@@ -17,7 +17,7 @@ Ensure the following tools are installed and available on your `PATH` before pro
 | Prerequisite | Minimum Version | Purpose |
 |---|---|---|
 | Node.js | 18+ | Angular build toolchain and package manager |
-| Angular CLI | 16+ | `ng serve`, `ng build`, and scaffolding commands |
+| Angular CLI | 17+ | `ng serve`, `ng build`, and scaffolding commands |
 | Java Development Kit | 17+ | Compiling and running the Spring Boot backend |
 | Maven **or** Gradle | Latest stable | Building and running the Spring Boot project |
 | PostgreSQL | 14+ | Relational database for all application data |
@@ -79,7 +79,7 @@ Ensure the following tools are installed and available on your `PATH` before pro
 
     Spring Boot's embedded Tomcat server will start on **port 8080**. Wait until you see a log line similar to the following before moving to the next step:
 
-    ```
+    ```text
     Started BodegaXApplication in 3.452 seconds (process running for 3.9)
     ```
 
@@ -110,7 +110,7 @@ Ensure the following tools are installed and available on your `PATH` before pro
 
     The CLI compiles the application and starts a live-reload dev server on **port 4200**. You will see output similar to:
 
-    ```
+    ```text
     ✔ Browser application bundle generation complete.
     Initial chunk files | Names    | Raw size
     main.js             | main     | 1.23 MB
@@ -131,11 +131,11 @@ Ensure the following tools are installed and available on your `PATH` before pro
   <Step title="Open the application in your browser">
     Navigate to the following URL in any modern browser (Chrome, Firefox, Edge, or Safari):
 
-    ```
+    ```text
     http://localhost:4200
     ```
 
-    The `CheckNotLoginGuard` on the `/login` route will detect that no session exists in `sessionStorage` and render the login screen automatically. If you are already logged in from a previous session in the same browser tab, the `CheckLoginGuard` will redirect you straight to the home dashboard.
+    The `CheckNotLoginGuard` on the `/login` route will detect that no session exists in `sessionStorage` and render the login screen automatically. If you are already logged in from a previous session in the same browser tab, the same `CheckNotLoginGuard` will redirect you away from `/login` straight to the home dashboard.
   </Step>
 
   <Step title="Log in with administrator credentials">
@@ -163,11 +163,11 @@ Ensure the following tools are installed and available on your `PATH` before pro
     |---|---|---|
     | `uuid` | string | Unique session identifier for the authenticated user |
     | `nombre` | string | Display name shown in the sidebar and profile header |
-    | `role` | string | Either `"admin"` or `"client"` — controls UI visibility |
+    | `role` | string | Either `"admin"` or `"user"` — controls UI visibility |
     | `id` | number | Internal database ID of the user record |
     | `direccion` | string | Registered address associated with the user account |
 
-    After the `AppService.logIn()` method receives the response, it stores this object in `sessionStorage['bodegax']`, sets the `isLogged$` observable to `true`, updates `role$` to `"admin"`, and navigates to the `/home` route where the Sales Dispatch dashboard is displayed.
+    After the `AppService.logIn()` method receives the response, it stores this object in `sessionStorage['bodegax']`, sets the `isLogged$` observable to `true`, updates `role$` to `"admin"`, and navigates to the `/` (root) route, where `CheckLoginGuard` permits access and the Sales Dispatch dashboard is displayed.
 
     <Note>
       If you receive a `401 Unauthorized` or an `"Credenciales invalidas"` dialog in the browser, verify that the backend is running, the database is seeded with at least one admin account, and that the username and password match the record in your PostgreSQL `bodegax` database.

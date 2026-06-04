@@ -1,5 +1,5 @@
 ---
-title: "Deploying BodegaX to Cloud Infrastructure"
+title: "Deploying BodegaX: GCP, AWS, and Self-Hosted Options"
 sidebarTitle: "Deployment"
 description: "Production deployment guide for BodegaX covering GCP, AWS, and self-hosted options for the Angular frontend, Spring Boot backend, and PostgreSQL database."
 ---
@@ -11,7 +11,7 @@ Deploying BodegaX to a production environment involves three independent layers:
 </Warning>
 
 <Tip>
-  The cleanest long-term fix for the hardcoded URL problem is to introduce Angular environment files. Create `src/environments/environment.ts` for local development and `src/environments/environment.prod.ts` for production, then replace every hardcoded base URL in component files with a reference to `environment.apiUrl`. Run `ng build` for development (uses `environment.ts`) and `ng build --configuration production` for production (uses `environment.prod.ts` via the `fileReplacements` configuration in `angular.json`). This eliminates the need to manually edit component files for each deployment target.
+  The cleanest long-term fix for the hardcoded URL problem is to introduce Angular environment files. Create `src/environments/environment.ts` for local development and `src/environments/environment.prod.ts` for production, then replace every hardcoded base URL in component files with a reference to `environment.apiUrl`. Because `angular.json` sets `"defaultConfiguration": "production"`, a bare `ng build` already uses the production configuration. You can wire up `fileReplacements` in `angular.json` so the production build substitutes `environment.prod.ts` for `environment.ts` automatically. This eliminates the need to manually edit component files for each deployment target.
 
   ```typescript
   // src/environments/environment.ts
@@ -52,6 +52,10 @@ The `dist/bodega-x-angular/` directory contains `index.html`, hashed JavaScript 
   <Tab title="Firebase Hosting">
     Firebase Hosting is the simplest deployment option for the Angular frontend and integrates natively with Google Cloud.
 
+    <Note>
+      The BodegaX repository does not include a `firebase.json`. Running `firebase init hosting` will generate this file for you interactively. Answer the prompts as shown in the comments below.
+    </Note>
+
     ```bash
     # Install Firebase CLI if not already installed
     npm install -g firebase-tools
@@ -62,13 +66,14 @@ The `dist/bodega-x-angular/` directory contains `index.html`, hashed JavaScript 
     # When prompted, set the public directory to: dist/bodega-x-angular
     # Configure as single-page app: Yes
     # Set up automatic builds with GitHub: Optional
+    # firebase.json is created by this command — it does not ship with the repo
 
     # Build and deploy
     ng build
     firebase deploy
     ```
 
-    Firebase Hosting automatically provisions a CDN, global edge caching, and a free SSL certificate. Set `"rewrites": [{ "source": "**", "destination": "/index.html" }]` in `firebase.json` to enable Angular's client-side routing.
+    Firebase Hosting automatically provisions a CDN, global edge caching, and a free SSL certificate. The `firebase init hosting` command creates `firebase.json` with a rewrites rule that sends all routes to `index.html`, which is required for Angular's client-side routing.
   </Tab>
   <Tab title="Google Cloud Storage">
     Upload the build output to a GCS bucket configured for static website hosting:
@@ -136,8 +141,12 @@ The Spring Boot backend is packaged as an executable JAR containing an embedded 
   <Tab title="Google Cloud Run">
     Cloud Run is the recommended backend deployment target for BodegaX. It is fully managed, scales to zero when idle, and integrates with Cloud SQL via the Cloud SQL Auth Proxy.
 
+    <Note>
+      The BodegaX repository does not include a `Dockerfile`. You must create one in the backend project root before building the container image. The example below is a minimal starting point for a Spring Boot 3.x application on Java 17.
+    </Note>
+
     ```dockerfile
-    # Dockerfile for the Spring Boot backend
+    # Dockerfile — create this file in the backend project root
     FROM eclipse-temurin:17-jre-alpine
     WORKDIR /app
     COPY target/*.jar app.jar
@@ -164,7 +173,7 @@ The Spring Boot backend is packaged as an executable JAR containing an embedded 
     ```
   </Tab>
   <Tab title="Google Kubernetes Engine">
-    For higher-traffic scenarios or when you need more control over scaling and networking:
+    For higher-traffic scenarios or when you need more control over scaling and networking. As with Cloud Run, you must first create a `Dockerfile` in the backend project root (see the Cloud Run tab) and build the container image before applying these manifests.
 
     ```yaml
     # k8s/deployment.yaml
@@ -212,7 +221,14 @@ The Spring Boot backend is packaged as an executable JAR containing an embedded 
     ```
   </Tab>
   <Tab title="AWS ECS Fargate">
+    <Note>
+      The BodegaX repository does not include a `Dockerfile`. You must create one in the backend project root before building the container image. See the Google Cloud Run tab above for a minimal Dockerfile example compatible with Spring Boot 3.x on Java 17.
+    </Note>
+
     ```bash
+    # Build the Docker image locally (requires the Dockerfile you created)
+    docker build -t bodegax-backend .
+
     # Push the Docker image to Amazon ECR
     aws ecr create-repository --repository-name bodegax-backend
     docker tag bodegax-backend:latest YOUR_ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/bodegax-backend:latest
@@ -335,12 +351,13 @@ The following steps cover the complete end-to-end GCP deployment — the path de
   </Step>
 
   <Step title="Deploy the Frontend to Firebase Hosting">
-    Initialize Firebase Hosting if not already done, then deploy:
+    Initialize Firebase Hosting — the BodegaX repository does not include a `firebase.json`, so `firebase init hosting` must be run once to create it. Answer the interactive prompts as shown below, then deploy:
 
     ```bash
     firebase init hosting
     # Public directory: dist/bodega-x-angular
-    # Single-page app: Yes
+    # Configure as single-page app: Yes
+    # (firebase.json is created by this command)
 
     firebase deploy --only hosting
     ```

@@ -1,14 +1,14 @@
 ---
-title: "BodegaX System Architecture and Data Flow"
+title: "BodegaX Architecture: Routing, Auth, and Data Flow"
 sidebarTitle: "Architecture"
-description: "Explore BodegaX's three-tier Angular–Spring Boot–PostgreSQL architecture, its lazy-loaded routing strategy, route guards, and RxJS-driven reactive authentication state."
+description: "Learn how BodegaX connects its Angular 17 SPA to a Spring Boot API via REST, with lazy-loaded routes, session guards, and RxJS auth state."
 ---
 
 BodegaX is a classic three-tier web application: a browser-side Angular 17 single-page application communicates exclusively through REST API calls to a Spring Boot backend, which in turn reads from and writes to a PostgreSQL relational database. Understanding how these three layers interact — and how the frontend manages authentication state and routing access — is the foundation for working confidently with any part of the codebase.
 
 ## Three-Tier Overview
 
-```
+```text
 ┌───────────────────────────────────────┐
 │         Browser (Port 4200)           │
 │   Angular 17 SPA + Angular Material   │
@@ -19,7 +19,7 @@ BodegaX is a classic three-tier web application: a browser-side Angular 17 singl
                ▼
 ┌───────────────────────────────────────┐
 │        Spring Boot API (Port 8080)    │
-│   REST controllers + JWT auth         │
+│   REST controllers + session auth      │
 │   Business logic & data validation    │
 └──────────────┬────────────────────────┘
                │ JDBC / JPA
@@ -90,7 +90,7 @@ private role        = new BehaviorSubject<string>('client');
 | Observable | Type | Initial Value | Purpose |
 |---|---|---|---|
 | `isLogged$` | `Observable<boolean>` | Resolved from `sessionStorage` on init | Whether a valid user session currently exists |
-| `role$` | `Observable<string>` | `'client'` (or session value on init) | The active user's role — `"admin"` or `"client"` |
+| `role$` | `Observable<string>` | `'client'` (or session value on init) | The active user's role — `"admin"` or `"user"` |
 | `showSidebar$` | `Observable<boolean>` | `true` | Controls sidebar visibility; toggled by the hamburger menu |
 
 ### Initialization Logic
@@ -127,7 +127,7 @@ The object stored under `sessionStorage['bodegax']` matches the JSON response re
 |---|---|---|
 | `uuid` | `string` | Unique identifier for the authenticated session |
 | `nombre` | `string` | User's display name, rendered in the sidebar header |
-| `role` | `string` | `"admin"` or `"client"` — drives all role-based UI logic |
+| `role` | `string` | `"admin"` or `"user"` — drives all role-based UI logic |
 | `id` | `number` | Primary key of the user record in the PostgreSQL database |
 | `direccion` | `string` | User's registered address |
 
@@ -196,7 +196,7 @@ BodegaX's root `AppModule` is deliberately lean. It declares only the top-level 
     Contains `LoginComponent`, which renders the username/password form and posts to `POST /admin/login`. Handles both the successful login flow (delegating to `AppService.logIn`) and error dialogs for empty fields or invalid credentials via Angular Material's `MatDialog`.
   </Accordion>
   <Accordion title="HomeModule — /home" icon="house">
-    The primary operational view after login. Admin users see the **Despachar Caja** (Sales Dispatch) interface; client users see **Solicitar Caja** (Request Crate). This is the route that `AppService.logIn()` navigates to after authentication.
+    The primary operational view after login. Admin users see the **Despachar Caja** (Sales Dispatch) interface; non-admin users see **Solicitar Caja** (Request Crate). `AppService.logIn()` navigates to the root route `'/'`, which `CheckLoginGuard` permits and resolves to this module.
   </Accordion>
   <Accordion title="ManagementModule — /management" icon="warehouse">
     Inventory management (**Mi Bodega**). Displays current stock levels by beer brand and quantity, and allows admins to record new inventory entries.

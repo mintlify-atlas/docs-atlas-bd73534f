@@ -1,25 +1,25 @@
 ---
-title: "Dispatching Beer Crate Sales from the Home Dashboard"
+title: "Dispatching Beer Crate Sales from the BodegaX Home Page"
 sidebarTitle: "Sales Dispatch"
-description: "Learn how admins dispatch crate orders and users submit requests from the BodegaX Venta dashboard, including stock validation and API flow."
+description: "How admins dispatch crate orders and users submit requests from the BodegaX Venta dashboard, including stock validation and the three-stage API write flow."
 ---
 
-The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta** in the interface. It greets every authenticated user with a running total of crates sold (`totalVenta`) and a breakdown table of sales by beer brand. Because BodegaX serves two distinct roles, the same page adapts its controls at runtime: administrators see a **Despachar Caja** (Dispatch Crate) button to fulfil orders on behalf of clients, while standard users see a **Solicitar Caja** (Request Crate) button to submit their own requests. Admins also have access to the orange **Terminar Jornada** button, which triggers the end-of-day PDF report.
+The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta** in the interface. On load it fetches all products and clients, then computes a running `totalVenta` by summing every `cantidad` value returned from `GET /producto-ventas/all`. Because BodegaX serves two distinct roles, the same page adapts its controls at runtime: administrators see a **Despachar Caja** (Dispatch Crate) button to fulfil orders on behalf of clients, while standard users see a **Solicitar Caja** (Request Crate) button to submit their own requests. Both roles click the same button element — the `buttonRole` getter simply changes the label. Admins also have access to the orange **Terminar Jornada** button, which triggers the end-of-day PDF report.
 
 ## Dashboard at a Glance
 
 <CardGroup cols={2}>
-  <Card title="Total Cajas Vendidas" icon="box">
-    The `totalVenta` counter aggregates all `cantidad` values from `GET /producto-ventas/all`, joining each line item to its product name via `uuid_producto`.
+  <Card title="Total Cajas Vendidas / Solicitadas" icon="box">
+    The `totalVenta` counter aggregates all `cantidad` values from `GET /producto-ventas/all`. Each line item is joined to its product name via `uuid_producto` for display purposes, but the counter itself is a simple running sum.
   </Card>
-  <Card title="Sales Table" icon="table">
-    The **Detalles** table lists each beer brand (`Marca`) alongside its crate count (`Cantidad`), giving a quick brand-level view of the day's volume.
+  <Card title="Sales Detail Table" icon="table">
+    The **Detalles** table attempts to render a `*ngFor` loop over the `ventas` array and also includes one hardcoded static row for **Butweiser (6)**. The `ventas` property is declared but never populated by `ngOnInit`, so only the static row reliably appears in the current implementation.
   </Card>
   <Card title="Role-Adaptive Button" icon="user-shield">
-    The `buttonRole` getter returns `'Despachar Caja'` for admins and `'Solicitar Caja'` for users, so both roles share the same button element with context-aware labelling.
+    The `buttonRole` getter returns `'Despachar Caja'` when `user.role !== 'user'` and `'Solicitar Caja'` for users. Both labels invoke the same `solicitarCajas()` method, which always opens the `DespacharCaja` dialog — the difference is in how the client list passed to the dialog is filtered.
   </Card>
   <Card title="Terminar Jornada" icon="flag-checkered">
-    Visible only when `user.role === 'admin'`, this orange button opens the `TerminarJornada` dialog to generate and download the day's PDF report.
+    Visible only when `user.role === 'admin'` (checked against the `sessionStorage` value), this orange button opens the `TerminarJornada` dialog to generate and download the day's PDF report.
   </Card>
 </CardGroup>
 
@@ -27,11 +27,11 @@ The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta*
 
 <Tabs>
   <Tab title="Admin — Despachar Caja">
-    Administrators dispatch crate sales directly to clients. The `solicitarCajas()` method opens the `DespacharCaja` dialog, passing the full product list and all user-role clients.
+    Administrators dispatch crate sales directly to clients. Clicking the blue **Despachar Caja** button calls `solicitarCajas()`, which opens the `DespacharCaja` dialog with the full product list and all clients whose `role === 'user'`.
 
     <Steps>
       <Step title="Open the Dispatch Dialog">
-        Click the blue **Despachar Caja** button. The component calls `GET /admin/all` on initialisation, filters results to `role === 'user'`, and passes them to the dialog alongside the product list from `GET /productos/all`.
+        Click the blue **Despachar Caja** button. During `ngOnInit`, the component calls `GET /admin/all` and filters the results to `role === 'user'` before storing them in `this.clientes`. The full `this.clientes` list and `this.productos` are passed to the `DespacharCaja` dialog.
       </Step>
       <Step title="Select a Client">
         Choose a client from the dropdown. The dialog binds the selection to `clienteSelected`. Attempting to confirm without a client triggers an alert: *"Debe escoger cliente y la venta no puede ser 0"*.
@@ -44,7 +44,8 @@ The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta*
       </Step>
       <Step title="Confirm — Three-Stage API Write">
         On a valid confirmation the dialog executes three sequential HTTP calls per dispatched product:
-        1. `POST /ventas/create` — creates the parent sale record with `uuid_admin`, `uuid_cliente`, `total_venta`, and `fecha`.
+
+        1. `POST /ventas/create` — creates the parent sale record with `uuid_admin`, `uuid_cliente`, `total_venta`, and `fecha` (current date).
         2. `POST /producto-ventas/create` — creates a line item with `uuid_producto`, `uuid_venta`, `cantidad`, and `total_parcial`.
         3. `PUT /productos/edit` — decrements stock by writing back `stock - quantity` alongside the product's `uuid`, `nombre`, and `precio`.
 
@@ -54,17 +55,17 @@ The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta*
   </Tab>
 
   <Tab title="User — Solicitar Caja">
-    Standard users can raise a crate request from the same Home dashboard. Their flow is lighter — no direct stock mutation happens at this stage.
+    Standard users raise a crate request from the same Home dashboard. The **Solicitar Caja** button calls the same `solicitarCajas()` method, which opens the **same `DespacharCaja` dialog** — not a separate dialog. The difference is that the client list passed to the dialog is pre-filtered to contain only the current user's own entry (`uuid === user.uuid`), preventing users from submitting on behalf of other accounts.
 
     <Steps>
       <Step title="Open the Request Dialog">
-        Click the blue **Solicitar Caja** button. Because `user.role === 'user'`, the client list passed to the dialog is pre-filtered to the current user's own `uuid`, so they cannot submit on behalf of others.
+        Click the blue **Solicitar Caja** button. The component detects `user.role === 'user'` and filters `this.clientes` to the single entry whose `uuid` matches `this.user.uuid` before opening `DespacharCaja`.
       </Step>
-      <Step title="Review the Request Form">
-        The `SolicitarCaja` dialog opens with the user's own profile pre-selected. The user reviews or enters the relevant details for the crate request.
+      <Step title="Enter Quantities and Confirm">
+        The user selects quantities for each product. The same `validVenta()` validation rules apply: at least one product must have `quantity > 0`, no quantity may exceed its product's stock, and the pre-selected client entry must be confirmed. On success, the same three-stage API write executes as in the admin flow.
       </Step>
-      <Step title="Confirm or Cancel">
-        Clicking **Confirmar** closes the dialog with `true`. Clicking **Cancelar** closes with `false` and no changes are made.
+      <Step title="Cancel">
+        Clicking **Cancelar** closes the dialog with `false` and no changes are made.
       </Step>
     </Steps>
   </Tab>
@@ -73,7 +74,7 @@ The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta*
 ## Stock Validation Rules
 
 <Note>
-  The `validVenta()` method enforces two hard rules before any API call is made. First, if `quantity > stock` for any product, a browser alert fires immediately and the entire dispatch is blocked — no partial orders are created. Second, if the accumulated `totalVenta` equals `0` **or** no client has been selected, the same blocking alert appears. Both conditions must be satisfied for the order to proceed.
+  The `validVenta()` method enforces two hard rules before any API call is made. First, if `quantity > stock` for any product, a browser alert fires immediately and the entire dispatch is blocked — no partial orders are created. Second, if the accumulated `totalVenta` equals `0` **or** no client has been selected (`clienteSelected === ''`), the same blocking alert appears. Both conditions must be satisfied for the order to proceed.
 </Note>
 
 ## API Reference
@@ -89,8 +90,8 @@ The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta*
 
 ## Terminar Jornada
 
-The **Terminar Jornada** button at the bottom of the Home dashboard is available exclusively to admins. Clicking it opens the `TerminarJornada` dialog, which loads all sales and product data and allows the admin to generate a PDF report for a selected client. See the [End-of-Day Report](/features/end-of-day) page for the full PDF generation workflow.
+The **Terminar Jornada** button at the bottom of the Home dashboard is rendered only when `user.role === 'admin'`. Clicking it opens the `TerminarJornada` dialog, passing `this.clientes` as the client list. The dialog independently loads all sales and product data and allows the admin to generate a PDF report for a selected client. See the [End-of-Day Report](/features/end-of-day) page for the full PDF generation workflow.
 
 <Tip>
-  The Home component listens to `window.resize` events and toggles `isMobile` when the viewport crosses 768 px. On mobile, the sidebar collapses automatically to maximise the sales table's available width.
+  The Home component listens to `window.resize` events and toggles `isMobile` when the viewport crosses 768 px. On mobile, the sidebar collapses automatically to maximise the sales dashboard's available width.
 </Tip>

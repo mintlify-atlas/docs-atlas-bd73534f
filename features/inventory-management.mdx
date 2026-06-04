@@ -1,13 +1,13 @@
 ---
-title: "Managing Beer Product Inventory in the BodegaX Warehouse"
+title: "Managing Beer Product Inventory in BodegaX Warehouse"
 sidebarTitle: "Inventory"
-description: "Explore how admins view total warehouse stock, browse per-product crate counts, and receive incoming inventory through the Mi Bodega management page."
+description: "How admins view total warehouse stock, browse per-product crate counts, and receive incoming inventory through the BodegaX Mi Bodega management page."
 ---
 
 The Management page (`/management`) is BodegaX's warehouse inventory dashboard, labelled **Mi Bodega** (My Warehouse) in the interface. When an admin navigates here, the page immediately fetches all products from the backend and computes a live stock total by summing every product's `stock` value. The result — displayed prominently as `total` — tells the warehouse team exactly how many crates are currently on hand across all beer brands. Below the counter, a table breaks the total down by product, giving a brand-by-brand view of available crates. When a new shipment arrives, the **Recibir** button opens the `RecibirCaja` dialog to log the incoming stock without requiring a page reload.
 
 <Note>
-  The Mi Bodega page is restricted to administrators. Standard users (`role === 'user'`) are not granted access. Ensure the user's session stored in `sessionStorage` under the key `bodegax` carries `role: 'admin'` before navigating to `/management`.
+  The Mi Bodega page is intended for administrators. Ensure the user's session stored in `sessionStorage` under the key `bodegax` carries `role: 'admin'` before navigating to `/management`.
 </Note>
 
 ## Warehouse Summary Cards
@@ -20,16 +20,16 @@ The Management page (`/management`) is BodegaX's warehouse inventory dashboard, 
     The table iterates over `productos` (fetched from `GET /productos/all`) and renders one row per beer brand, showing `producto.nombre` and `producto.stock`.
   </Card>
   <Card title="Recibir Button" icon="arrow-down-to-line">
-    Opens the `RecibirCaja` dialog, passing the current `productos` array. After the dialog closes, the component splices the updated stock value directly into the array and recalculates `total`.
+    Opens the `RecibirCaja` dialog, passing the current `productos` array. After the dialog closes, the component updates the matching product's stock in place and recalculates `total`.
   </Card>
-  <Card title="Terminar Jornada" icon="flag-checkered">
-    The orange **Terminar Jornada** button is present on this page, allowing admins to trigger the end-of-day PDF report without leaving the inventory view.
+  <Card title="Terminar Jornada Button" icon="flag-checkered">
+    The orange **Terminar Jornada** button is present in the template, but its handler (`terminar()`) is currently an empty stub and does not open any dialog. End-of-day reporting from this page is not yet implemented.
   </Card>
 </CardGroup>
 
 ## Product Data Structure
 
-The `PUT /productos/edit` endpoint — called both during stock receipt and during dispatch — expects and returns the full product object. The table below documents every field:
+The `PUT /productos/edit` endpoint — called during stock receipt and during dispatch — expects and returns the full product object. The table below documents every field:
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -45,13 +45,14 @@ The `PUT /productos/edit` endpoint — called both during stock receipt and duri
     From the Mi Bodega dashboard, click the blue **Recibir** button. The `recibirCaja()` method opens the `RecibirCaja` dialog and passes the current `productos` array as dialog data.
   </Step>
   <Step title="Select a Product">
-    Inside the dialog, choose a beer brand from the product dropdown. The selection is bound to the `producto` property, which stores the product's `uuid`. If no product is selected when confirming, the dialog closes with `false` and no changes are made.
+    Inside the dialog, choose a beer brand from the product dropdown. The selection is bound to the `producto` property, which stores the selected product's `uuid`. If no product is selected when confirming, the dialog closes with `false` and no changes are made.
   </Step>
   <Step title="Enter the Incoming Quantity">
-    Type the number of crates being received into the quantity field, bound to the `quantity` property. This value will be **added** to the product's existing stock — it is not a replacement.
+    Type the number of crates being received into the quantity field, bound to the `quantity` property. This value is **added** to the product's existing stock — it is not a replacement.
   </Step>
   <Step title="Confirm — Stock Update API Call">
     Clicking **Confirmar** triggers the following sequence inside `RecibirCaja`:
+
     1. The component locates the selected product via `productos.find(p => p.uuid == this.producto)`.
     2. It sets `selected.stock = selected.stock + this.quantity` on the local object.
     3. It calls `PUT /productos/edit` with the full updated product object.
@@ -66,7 +67,7 @@ The `PUT /productos/edit` endpoint — called both during stock receipt and duri
 
 When the Management component initialises (`ngOnInit`), it performs a single `GET /productos/all` request. On success, it stores the response in `this.productos` and loops through every product to accumulate `this.total`. If the request fails, the error is logged to the console and both `productos` and `total` remain at their default empty/zero values.
 
-```
+```text
 GET /productos/all
   └── for each product:
         this.total += product.stock

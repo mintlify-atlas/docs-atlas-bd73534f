@@ -1,10 +1,10 @@
 ---
-title: "Creating and Managing Users in BodegaX Settings"
+title: "Create and Manage Users in the BodegaX Settings Page"
 sidebarTitle: "User Management"
 description: "Learn how to create, edit, and delete warehouse users from the BodegaX Settings page, including the self-registration flow at /register."
 ---
 
-The Settings page (`/settings`) is the primary user management dashboard for BodegaX administrators. When the page initializes, it automatically fetches every registered user from the backend and renders them in a scrollable table, giving admins a real-time view of who has access to the warehouse system. Three operations are available per user — edit, delete, and create — each backed by its own REST endpoint on the Spring Boot API running at `http://localhost:8080`.
+The Settings page (`/settings`) is the primary user management dashboard for BodegaX administrators. When the page initializes, it automatically fetches every registered user from the backend and renders them in a scrollable table, giving admins a real-time view of who has access to the warehouse system. Three operations are available per user — create, edit, and delete — each backed by its own REST endpoint on the Spring Boot API running at `http://localhost:8080`.
 
 ## How the User List Loads
 
@@ -22,33 +22,41 @@ getUsers() {
 }
 ```
 
-After any create, edit, or delete operation completes, `getUsers()` is called again so the table always reflects the current state of the database.
+After any edit or delete operation completes, `getUsers()` is called again so the table always reflects the current state of the database.
 
 ## User Table Layout
 
-The table rendered in `settings.component.html` has four columns: **Estado** (status checkbox), **Cliente** (user name), a spacer, and **Accion** (edit and delete icon buttons).
+The table rendered in `settings.component.html` has four columns: **Estado** (status checkbox), **Cliente** (user name), a spacer, and **Accion** (edit and delete icon buttons). The table is displayed inside a scrollable container capped at 200 px in height.
 
 ```html
-<table>
-  <tr>
-    <th>Estado</th>
-    <th>Cliente</th>
-    <th></th>
-    <th>Accion</th>
-  </tr>
-  <tr *ngFor="let usuario of usuarios" class="center swhite checkbox">
-    <div><input type="checkbox"></div>
-    <td>{{ usuario.nombre }}</td>
-    <td></td>
-    <img src="/assets/edit.png"  class="s-img" (click)="editar(usuario)">
-    <img src="/assets/trash.png" class="s-img" (click)="eliminar(usuario)">
-  </tr>
-</table>
+<div style="max-height: 200px; overflow: auto; width: 400px;">
+  <table>
+    <tr>
+      <th>Estado</th>
+      <th>Cliente</th>
+      <th>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</th>
+      <th>Accion</th>
+    </tr>
+    <tr *ngFor="let usuario of usuarios" class="center swhite checkbox">
+      <div><input type="checkbox"></div>
+      <td>{{ usuario.nombre }}</td>
+      <td>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
+      <img src="/assets/edit.png"  class="s-img" (click)="editar(usuario)">
+      <img src="/assets/trash.png" class="s-img" (click)="eliminar(usuario)">
+    </tr>
+  </table>
+</div>
 ```
 
 ## Creating a New User
 
-Clicking the **Crear Usuario** button calls `crear()`, which opens `UserFormDialog` without any pre-filled data, signalling a new-user flow.
+Clicking the **Crear Usuario** button calls `crear()`, which opens `UserFormDialog` without any pre-filled data, signalling a new-user flow. Note that `crear()` does not subscribe to `afterClosed()` — to see the newly created user in the table, navigate away and back, or use the edit flow, which does trigger a refresh.
+
+```typescript
+crear() {
+  this.dialog.open(UserFormDialog);
+}
+```
 
 <Steps>
   <Step title="Open the Create Dialog">
@@ -58,7 +66,7 @@ Clicking the **Crear Usuario** button calls `crear()`, which opens `UserFormDial
     Complete the five fields presented by the dialog:
 
     <ParamField body="Nombre Del Negocio" type="string" required>
-      Display name / business name for the user. Words must be PascalCase with no spaces — for example, `ElMaster`.
+      Display name or business name for the user account (`nombre` field sent to the API).
     </ParamField>
 
     <ParamField body="Documento" type="string" required>
@@ -66,7 +74,7 @@ Clicking the **Crear Usuario** button calls `crear()`, which opens `UserFormDial
     </ParamField>
 
     <ParamField body="Direccion" type="string">
-      Physical address of the user or business location.
+      Physical address of the user or business location (`direccion` field sent to the API).
     </ParamField>
 
     <ParamField body="Contraseña" type="string" required>
@@ -85,16 +93,16 @@ Clicking the **Crear Usuario** button calls `crear()`, which opens `UserFormDial
     Content-Type: application/json
 
     {
-      "role":     "user",
-      "nombre":   "ElMaster",
-      "id":       "123456789",
-      "password": "s3cur3P@ss",
-      "direccion":"Calle 45 # 12-30"
+      "role":      "user",
+      "nombre":    "ElMaster",
+      "id":        "123456789",
+      "password":  "s3cur3P@ss",
+      "direccion": "Calle 45 # 12-30"
     }
     ```
   </Step>
-  <Step title="Dialog Closes and List Refreshes">
-    On a successful response the dialog closes automatically (`mydialog.close()`), and the Settings component's `afterClosed()` subscription re-calls `getUsers()` to display the new user in the table.
+  <Step title="Success Confirmation">
+    On a successful response, a `MessageDialog` appears with the message **"Cliente Creado Con Exito"** and `UserFormDialog` closes automatically (`mydialog.close()`).
   </Step>
 </Steps>
 
@@ -104,7 +112,24 @@ Clicking the **Crear Usuario** button calls `crear()`, which opens `UserFormDial
 
 ## Editing an Existing User
 
-Clicking the **edit** icon on a table row calls `editar(user)`, which opens `UserFormDialog` with the selected user's data pre-populated.
+Clicking the **edit** icon on a table row calls `editar(user)`, which opens `UserFormDialog` with the selected user's data pre-populated. Unlike `crear()`, `editar()` subscribes to `afterClosed()` and re-calls `getUsers()` when the dialog closes, so the table updates immediately.
+
+```typescript
+editar(user: any) {
+  var res = this.dialog.open(UserFormDialog, {
+    data: {
+      username: user.nombre,
+      id:       user.id,
+      password: user.password,
+      address:  user.direccion,
+      uuid:     user.uuid
+    }
+  });
+  res.afterClosed().subscribe(r => {
+    this.getUsers();
+  });
+}
+```
 
 <Steps>
   <Step title="Click the Edit Icon">
@@ -131,23 +156,39 @@ Clicking the **edit** icon on a table row calls `editar(user)`, which opens `Use
     Content-Type: application/json
 
     {
-      "role":     "user",
-      "nombre":   "ElMaster",
-      "id":       "123456789",
-      "password": "newP@ss99",
-      "direccion":"Carrera 10 # 5-20",
-      "uuid":     "a1b2c3d4-e5f6-..."
+      "role":      "user",
+      "nombre":    "ElMaster",
+      "id":        "123456789",
+      "password":  "newP@ss99",
+      "direccion": "Carrera 10 # 5-20",
+      "uuid":      "a1b2c3d4-e5f6-..."
     }
     ```
   </Step>
   <Step title="Dialog Closes and List Refreshes">
-    A success response triggers a confirmation dialog ("Cliente editado Con Exito"), closes `UserFormDialog`, and the parent's `afterClosed()` subscription refreshes the user table.
+    A success response triggers a `MessageDialog` with the message **"Cliente editado Con Exito"**, closes `UserFormDialog`, and the parent's `afterClosed()` subscription refreshes the user table.
   </Step>
 </Steps>
 
 ## Deleting a User
 
 Clicking the **trash** icon on a table row calls `eliminar(user)`, which opens a `ConfirmDialog` before issuing any destructive request.
+
+```typescript
+eliminar(user: any) {
+  var res = this.dialog.open(ConfirmDialog, {
+    data: { title: "Estas seguro que desea eliminar este registro?" }
+  });
+  res.afterClosed().subscribe(r => {
+    if (r == true) {
+      this.http.delete("http://localhost:8080/admin/delete", { body: user })
+        .subscribe((x: any) => {
+          this.getUsers();
+        });
+    }
+  });
+}
+```
 
 <Steps>
   <Step title="Click the Delete Icon">
@@ -164,12 +205,12 @@ Clicking the **trash** icon on a table row calls `eliminar(user)`, which opens a
     Content-Type: application/json
 
     {
-      "uuid":     "a1b2c3d4-e5f6-...",
-      "nombre":   "ElMaster",
-      "id":       "123456789",
-      "password": "...",
-      "direccion":"...",
-      "role":     "user"
+      "uuid":      "a1b2c3d4-e5f6-...",
+      "nombre":    "ElMaster",
+      "id":        "123456789",
+      "password":  "...",
+      "direccion": "...",
+      "role":      "user"
     }
     ```
   </Step>
@@ -188,40 +229,55 @@ In addition to admin-created accounts, BodegaX exposes a public self-registratio
 
 <CardGroup cols={2}>
   <Card title="Registration Fields" icon="user-plus">
-    The `/register` form collects the same five fields as the admin dialog: **Nombre Del Negocio**, **Documento**, **Dirección**, **Contraseña**, and **Confirmar Contraseña**. The same PascalCase naming convention applies.
+    The `/register` form collects the same five fields as the admin dialog: **Nombre Del Negocio** (`username`), **Documento** (`id`), **Dirección** (`address`), **Contraseña** (`password`), and **Confirmar Contraseña** (`conpassword`).
   </Card>
   <Card title="Auto-Login After Registration" icon="arrow-right-to-bracket">
-    On a successful `POST /admin/create` response, `RegisterComponent` immediately posts the new credentials to `POST /admin/login` and calls `AppService.logIn(res)`, storing the session and navigating to `/` without requiring a separate login step.
+    On a successful `POST /admin/create` response, `RegisterComponent` displays a success message, then immediately posts the new credentials to `POST /admin/login` and calls `AppService.logIn(res)`, storing the session and navigating to `/` without requiring a separate login step.
   </Card>
 </CardGroup>
 
 The self-registration flow in `register.component.ts`:
 
 ```typescript
-// Step 1 – Create account
-this.http.post("http://localhost:8080/admin/create", {
-  role:     "user",
-  nombre:   this.username,
-  id:       this.id,
-  password: this.password,
-  direccion: this.address,
-}).subscribe(res => {
-  if (res) {
-    // Step 2 – Auto-login
-    this.http.post("http://localhost:8080/admin/login", {
-      username: this.username,
-      password: this.password
-    }).subscribe(res => {
-      if (res) {
-        this.appSvc.logIn(res); // Persists session, navigates to /
-      }
-    });
+register() {
+  // Step 1 – Validate fields
+  if (this.username === '' || this.password === '' || this.conpassword === '' || this.id === '') {
+    this.dialog.open(MessageDialog, { data: { title: "Por Favor Rellenar Todos Los Campos" } });
+    return;
   }
-});
+  if (this.password !== this.conpassword) {
+    this.dialog.open(MessageDialog, { data: { title: "La Contraseñas no coinciden" } });
+    return;
+  }
+
+  // Step 2 – Create account
+  this.http.post("http://localhost:8080/admin/create", {
+    role:      "user",
+    nombre:    this.username,
+    id:        this.id,
+    password:  this.password,
+    direccion: this.address,
+  }).subscribe(res => {
+    if (res) {
+      // Step 3 – Show success message
+      this.dialog.open(MessageDialog, { data: { title: "Usuario Creado Con Exito" } });
+
+      // Step 4 – Auto-login
+      this.http.post("http://localhost:8080/admin/login", {
+        username: this.username,
+        password: this.password
+      }).subscribe(res => {
+        if (res) {
+          this.appSvc.logIn(res); // Persists session, navigates to /
+        }
+      });
+    }
+  });
+}
 ```
 
 <Tip>
-  Encourage new warehouse clients to register through `/register` rather than having admins create accounts on their behalf. The auto-login flow means new users land directly on the dashboard without any extra steps.
+  Encourage new warehouse clients to register through `/register` rather than having admins create accounts on their behalf. The auto-login flow means new users land directly on the dashboard after their account is created.
 </Tip>
 
 ## Form Validation Rules
@@ -232,5 +288,8 @@ Both `UserFormDialog` and `RegisterComponent` enforce the same client-side valid
 |------|----------|
 | Required fields empty | Opens `MessageDialog` — "Por Favor Rellenar Todos Los Campos" |
 | Passwords do not match | Opens `MessageDialog` — "La Contraseñas no coinciden" |
-| Username casing | Must be PascalCase, no spaces (enforced by convention, not regex) |
 | UUID presence | If `data.uuid` exists → `PUT /admin/edit`; otherwise → `POST /admin/create` |
+
+<Note>
+  There is no client-side format enforcement (such as regex or length rules) on the `nombre`, `id`, or `direccion` fields beyond the empty-field check. Any non-empty string is accepted by the frontend validation layer.
+</Note>

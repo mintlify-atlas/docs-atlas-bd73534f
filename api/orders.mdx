@@ -1,7 +1,7 @@
 ---
-title: "Understanding Order Data and Client Request Flow"
+title: "BodegaX Order Lifecycle and Sales Data Model Guide"
 sidebarTitle: "Orders"
-description: "How BodegaX models orders through the sales data structure, the full client-to-dispatch lifecycle, and entity relationships across ventas and producto-ventas."
+description: "How BodegaX models orders via the sales data structure: the client-to-dispatch lifecycle and entity relationships across ventas and producto-ventas."
 ---
 
 BodegaX does not expose a dedicated `/orders` endpoint. Instead, order tracking is implemented through the existing sales data model: every dispatched client request becomes a `venta` (sale) record with associated `producto_ventas` line items. Understanding this mapping is key to reading the History page correctly, filtering order data by client, and generating end-of-day reports with the TerminarJornada PDF export.
@@ -82,7 +82,7 @@ curl http://localhost:8080/ventas/all
 
 Then, in your application code or API client:
 
-```json
+```js
 // All sales where uuid_cliente matches the target client
 ventas.filter(v => v.uuid_cliente === "b2c3d4e5-f6a7-8901-bcde-f12345678901")
 ```

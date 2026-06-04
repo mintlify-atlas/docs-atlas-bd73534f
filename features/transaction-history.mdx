@@ -1,10 +1,10 @@
 ---
 title: "Reviewing Full Sales Transaction History in BodegaX"
 sidebarTitle: "History"
-description: "Learn how BodegaX builds the sales log from four API endpoints, applies role-based filtering, and renders expandable per-product sale breakdowns."
+description: "How BodegaX builds the sales log from four APIs, applies role-based filtering, and renders expandable per-product sale breakdowns in the Historial page."
 ---
 
-The History page (`/history`), labelled **Historial** in the interface, provides the complete audit trail of all sales transactions recorded in BodegaX. Unlike a simple list, the page assembles a rich, joined dataset from four separate API endpoints and renders it in a scrollable table where every row can be expanded in-place to reveal the individual product line items that made up the sale. Administrators see the full transaction log across all clients; standard users see only the sales associated with their own account. An admin-only **Terminar Jornada** button at the bottom of the page allows closing the day without leaving the history view.
+The History page (`/history`), labelled **Historial** in the interface, provides the complete audit trail of all sales transactions recorded in BodegaX. Unlike a simple list, the page assembles a rich, joined dataset from four separate API endpoints and renders it in a scrollable table where every row can be expanded in-place to reveal the individual product line items that made up the sale. Administrators see the full transaction log across all clients; standard users see only the sales associated with their own account. An admin-only **Terminar Jornada** button at the bottom of the page is wired to call `this.dialog.open(TerminarJornada, ...)`, though `dialog` is declared as an uninjected `any`-typed property in the current source and would fail at runtime.
 
 ## Data Sources and Join Logic
 
@@ -33,7 +33,7 @@ The join sequence runs as follows:
     Administrators see the **Cliente** column in the history table, which displays the joined client name for each sale. No additional filtering is applied — `this.history` contains all sales across every client. The admin can expand any row to inspect its product breakdown.
   </Tab>
   <Tab title="User View">
-    When `user2.role === 'user'`, the component filters `this.history` immediately after fetching it:
+    When `user2.role === 'user'`, the component filters `this.history` immediately after fetching it from `GET /ventas/all`:
 
     ```typescript
     this.history = this.history.filter(
@@ -41,7 +41,7 @@ The join sequence runs as follows:
     );
     ```
 
-    This means users only ever see rows belonging to their own UUID. The **Cliente** column is hidden via `*ngIf="role == 'admin'"`, so the table adapts its column set automatically.
+    This means users only ever see rows belonging to their own UUID. The **Cliente** column is hidden via `*ngIf="role == 'admin'"`, so the table adapts its column set automatically. The `role` property is sourced from `AppService.role$` via a constructor subscription.
   </Tab>
 </Tabs>
 
@@ -70,18 +70,18 @@ Each row in the history table includes a **ver** link. Clicking it toggles the `
 ## Table Column Reference
 
 | Column | Visibility | Source Field |
-|--------|------------|--------------|
+|--------|------------|-------------|
 | **Cliente** | Admin only (`role === 'admin'`) | `venta.cliente` (joined from `client`) |
 | **Fecha** | All roles | `venta.fecha` |
 | **Total** | All roles | `venta.total_venta` |
 | **ver** | All roles | Toggles `venta.vdetalle` |
-| **Producto** *(detail)* | When `vdetalle === true` | `detalle.producto` (joined from `productos`) |
+| **Produto** *(detail)* | When `vdetalle === true` | `detalle.produto` (joined from `productos`) |
 | **Cantidad** *(detail)* | When `vdetalle === true` | `detalle.cantidad` |
 | **Total Parcial** *(detail)* | When `vdetalle === true` | `detalle.total_parcial` |
 
 ## Terminar Jornada
 
-The **Terminar Jornada** button is rendered at the bottom of the History page only when `user2.role === 'admin'`. Clicking it calls `this.dialog.open(TerminarJornada, ...)`, passing `this.client` as the client list. See the [End-of-Day Report](/features/end-of-day) page for the full PDF generation workflow.
+The **Terminar Jornada** button is rendered at the bottom of the History page only when `user2.role === 'admin'`. The button calls `terminar()`, which attempts `this.dialog.open(TerminarJornada, ...)` passing `this.client` as the client list. However, `dialog` is declared as `dialog: any` and is not injected through the constructor — `MatDialog` is absent from the constructor parameters — so this call would fail at runtime. See the [End-of-Day Report](/features/end-of-day) page for the full PDF generation workflow that `TerminarJornada` implements.
 
 <Accordion title="Subscription Chain and Loading Order">
   The History component uses nested HTTP subscriptions rather than RxJS operators like `forkJoin`. This means the four API calls execute sequentially: clients → sales (with role filter and client join) → products → product-ventas (with product name join and sale detail grouping). The table only renders fully populated data once all four responses have resolved. In slow network environments, the table may initially appear empty or partially filled while the chain completes.

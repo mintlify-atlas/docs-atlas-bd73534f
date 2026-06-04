@@ -1,0 +1,190 @@
+---
+title: "Security Architecture and Data Protection in BodegaX"
+sidebarTitle: "Security"
+description: "BodegaX security model: JWT auth, sessionStorage sessions, bcrypt passwords, AES-256 encryption, Angular route guards, and HTTPS transport requirements."
+---
+
+BodegaX applies a defence-in-depth security model across every layer of the stack. The Angular frontend enforces route-level access control through injectable guards, stores session state exclusively in `sessionStorage`, and filters UI elements by role. The Spring Boot backend validates JWT tokens on every protected endpoint, hashes passwords with bcrypt, encrypts sensitive data with AES-256, and defends against SQL injection, XSS, and CSRF at the API boundary. Together these controls satisfy the non-functional security requirements defined in the project specification.
+
+## Authentication & Session Management
+
+BodegaX uses **session-based authentication on the client** backed by **JWT token exchange** with the Spring Boot API. When a user successfully logs in, the backend returns a JWT and the frontend persists a session object in `sessionStorage` under the key `'bodegax'`.
+
+### Session Object Structure
+
+```json
+{
+  "uuid":      "<user-uuid>",
+  "nombre":    "<display-name>",
+  "role":      "<admin | user>",
+  "id":        "<numeric-id>",
+  "direccion": "<address>"
+}
+```
+
+This object is read throughout the application to drive role-based UI rendering and to attach identity information to outbound API requests. On logout, it is completely removed:
+
+```typescript
+sessionStorage.removeItem('bodegax');
+```
+
+<Warning>
+  The API base URL in the current frontend source is set to `http://localhost:8080`. This unencrypted HTTP address is only appropriate for local development. Before deploying to any staging or production environment, every API call must be updated to an `https://` endpoint. Transmitting JWTs or user credentials over plain HTTP exposes them to interception.
+</Warning>
+
+## Route Guards
+
+Angular's `CanActivate` interface is used to intercept navigation events before any protected component renders. BodegaX ships with two complementary guards.
+
+### `CheckLoginGuard` — Protects Authenticated Routes
+
+This guard subscribes to the `AppService.isLogged$` observable. If the user is not authenticated, navigation is blocked and the router redirects to `/login`. Here is the complete implementation from the source:
+
+```typescript
+import { Injectable } from "@angular/core";
+import { CanActivate, Router } from "@angular/router";
+import { AppService } from "../../app.service";
+import { Observable } from "rxjs";
+
+@Injectable({
+    providedIn: 'root'
+})
+export class CheckLoginGuard implements CanActivate {
+    constructor(private appSvc: AppService, private router: Router) { }
+
+    canActivate(): Observable<boolean> {
+        return new Observable<boolean>((o) => {
+            this.appSvc.isLogged$.subscribe(r => {
+                if (r == false) {
+                    this.router.navigate(['/login']);
+                    o.next(false);
+                    o.complete();
+                } else {
+                    o.next(true);
+                    o.complete();
+                }
+            });
+        });
+    }
+}
+```
+
+### `CheckNotLoginGuard` — Protects Public Routes
+
+The companion guard prevents already-authenticated users from accessing the login page. If a logged-in user attempts to navigate to `/login`, they are redirected back to their dashboard. This prevents session duplication and token conflicts.
+
+<Tip>
+  If BodegaX is ever migrated from `sessionStorage` to cookie-based session management, make sure each cookie is set with both the `Secure` flag (HTTPS-only transmission) and the `HttpOnly` flag (inaccessible to JavaScript). This eliminates the XSS attack surface for session hijacking. `SameSite=Strict` or `SameSite=Lax` should also be set to prevent CSRF token leakage.
+</Tip>
+
+## Role-Based Access Control
+
+The `role` field stored in the session object drives access control at the UI level. Administrators see the full management interface — inventory entry, user administration, order dispatch, and configuration panels. Standard users see only the order placement and sales history views.
+
+<CardGroup cols={2}>
+  <Card title="Administrator Role" icon="user-shield">
+    Full access to inventory management, user creation and deactivation, order dispatch, sales reporting, and system configuration.
+  </Card>
+  <Card title="User Role" icon="user">
+    Restricted to viewing current stock, submitting orders, and reviewing their own sales history. Administrative UI elements are hidden.
+  </Card>
+</CardGroup>
+
+Role enforcement at the UI level is a convenience measure. The **Spring Boot backend independently enforces authorization** on every API endpoint — role claims embedded in the JWT are validated server-side, so a client-side role bypass would still be rejected by the API.
+
+## Password Security
+
+All user passwords are **hashed with bcrypt** on the Spring Boot backend before being persisted to PostgreSQL. bcrypt is an adaptive one-way function: the cost factor can be increased as hardware improves, keeping brute-force attacks computationally expensive. Plaintext passwords are never stored or logged.
+
+The `UserFormDialog` component (used by administrators to create or edit users) sends the `password` field to the backend over the API:
+
+```typescript
+this.http.post("http://localhost:8080/admin/create", {
+  role: "user",
+  nombre: this.username,
+  id: this.id,
+  password: this.password,
+  direccion: this.address,
+});
+```
+
+The backend receives this payload and runs it through bcrypt before the `INSERT` or `UPDATE` query executes.
+
+## Data Encryption
+
+<CardGroup cols={2}>
+  <Card title="AES-256 at Rest" icon="database">
+    Sensitive data stored in PostgreSQL is encrypted using **AES-256**. This satisfies requirement **RNF08** and the security constraint **RS02**, ensuring that even direct database access does not expose readable personal or financial data.
+  </Card>
+  <Card title="bcrypt for Passwords" icon="key">
+    User passwords are individually salted and hashed via **bcrypt** before persistence. This satisfies **RS02** and ensures that a database breach does not compromise user credentials.
+  </Card>
+</CardGroup>
+
+## Transport Security
+
+| Environment | Protocol | Status |
+|---|---|---|
+| Production | HTTPS (TLS) | **Required** — satisfies RS03 |
+| Development (localhost) | HTTP | Acceptable only for local builds |
+
+Requirement **RS03** mandates HTTPS for all client-to-server communication in non-development environments. When deploying to GCP Cloud Run or AWS, place an HTTPS load balancer or API Gateway in front of the Spring Boot service and configure Angular's environment files to use the `https://` base URL.
+
+## Attack Surface Protections
+
+The following protections are implemented at the backend and satisfy requirement **RNF09**:
+
+<CardGroup cols={2}>
+  <Card title="SQL Injection" icon="syringe">
+    Spring Boot uses JPA/Hibernate with parameterized queries and prepared statements. User-supplied values are never concatenated directly into SQL strings, neutralizing injection vectors.
+  </Card>
+  <Card title="XSS" icon="code">
+    Angular's template engine escapes all dynamic content by default. Data bound into the DOM via `{{ }}` interpolation is HTML-escaped, preventing injected scripts from executing.
+  </Card>
+  <Card title="CSRF" icon="rotate">
+    The backend enforces CSRF protection on all state-changing endpoints. Since JWTs are sent in `Authorization` headers rather than cookies by default, CSRF attack surface is further reduced.
+  </Card>
+  <Card title="Account Lockout" icon="lock">
+    After 5 consecutive failed login attempts (test case AU-04), the account is temporarily locked, mitigating credential-stuffing and brute-force attacks.
+  </Card>
+</CardGroup>
+
+## Non-Functional Security Requirements
+
+The following requirements are drawn directly from the project specification:
+
+| ID | Requirement | Status |
+|---|---|---|
+| RNF07 | All users authenticate with secure credentials and hold appropriate permissions | ✅ Implemented |
+| RNF08 | Sensitive information stored with AES-256 encryption | ✅ Implemented |
+| RNF09 | Protection against SQL injection, XSS, and CSRF attacks | ✅ Implemented |
+| RS01 | System access requires authentication | ✅ Enforced via guards |
+| RS02 | Passwords hashed with bcrypt; sensitive data encrypted with AES-256 | ✅ Implemented |
+| RS03 | HTTPS required for all client-server communication | ⚠️ Required for production |
+| RS04 | Compliance with Ley 1581 de 2012 on personal data protection | ✅ See Legal page |
+
+## Performance Security
+
+The system is designed to handle up to **500 concurrent authenticated users** while maintaining a **2-second maximum response time** (constraint RR01/RR02). These thresholds are validated by JMeter load tests. Exceeding capacity limits could open denial-of-service risk; horizontal scaling via GCP Cloud Run or AWS ECS is the recommended mitigation.
+
+## Security FAQ
+
+<Accordion title="Where is the user session stored and how is it cleared?">
+  The session is stored in the browser's `sessionStorage` under the key `'bodegax'`. It contains the user's UUID, display name, role, numeric ID, and address. On logout, `sessionStorage.removeItem('bodegax')` is called, completely removing the object. Because `sessionStorage` is scoped to the browser tab and cleared when the tab is closed, there is no persistent token left on the device after a session ends.
+</Accordion>
+
+<Accordion title="What happens if a user tries to access a protected route without logging in?">
+  `CheckLoginGuard` intercepts the navigation event before the target component loads. It subscribes to `AppService.isLogged$`; if the value is `false`, the guard calls `router.navigate(['/login'])`, emits `false` on the observable, and completes — so the protected component never renders and no data is exposed.
+</Accordion>
+
+<Accordion title="How are administrator and user permissions separated?">
+  Role separation operates at two levels. On the frontend, the Angular application reads the `role` field from the session object and conditionally renders or hides administrative UI elements. On the backend, every Spring Boot endpoint that performs administrative actions validates the role claim embedded in the incoming JWT. A client-side bypass would be rejected by the API with a 403 Forbidden response.
+</Accordion>
+
+<Accordion title="Is bcrypt alone sufficient for password protection?">
+  bcrypt is the industry-standard algorithm for password storage and is considered sufficient when an adequate cost factor is configured. BodegaX complements bcrypt storage with transport encryption (HTTPS in production) and the account lockout policy (AU-04) that blocks brute-force discovery of passwords at the login endpoint.
+</Accordion>
+
+<Accordion title="What data privacy laws does BodegaX comply with?">
+  BodegaX is designed to comply with **Ley 1581 de 2012** (Colombia's personal data protection law) and the **GDPR** (EU General Data Protection Regulation). These laws govern the collection, storage, and processing of personal data such as user names, IDs, and addresses. See the [Legal page](/technical/legal) for full compliance details.
+</Accordion>

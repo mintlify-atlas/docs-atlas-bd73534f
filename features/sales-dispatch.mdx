@@ -1,0 +1,96 @@
+---
+title: "Dispatching Beer Crate Sales from the Home Dashboard"
+sidebarTitle: "Sales Dispatch"
+description: "Learn how admins dispatch crate orders and users submit requests from the BodegaX Venta dashboard, including stock validation and API flow."
+---
+
+The Home page (`/home`) is BodegaX's primary sales dashboard — called **Venta** in the interface. It greets every authenticated user with a running total of crates sold (`totalVenta`) and a breakdown table of sales by beer brand. Because BodegaX serves two distinct roles, the same page adapts its controls at runtime: administrators see a **Despachar Caja** (Dispatch Crate) button to fulfil orders on behalf of clients, while standard users see a **Solicitar Caja** (Request Crate) button to submit their own requests. Admins also have access to the orange **Terminar Jornada** button, which triggers the end-of-day PDF report.
+
+## Dashboard at a Glance
+
+<CardGroup cols={2}>
+  <Card title="Total Cajas Vendidas" icon="box">
+    The `totalVenta` counter aggregates all `cantidad` values from `GET /producto-ventas/all`, joining each line item to its product name via `uuid_producto`.
+  </Card>
+  <Card title="Sales Table" icon="table">
+    The **Detalles** table lists each beer brand (`Marca`) alongside its crate count (`Cantidad`), giving a quick brand-level view of the day's volume.
+  </Card>
+  <Card title="Role-Adaptive Button" icon="user-shield">
+    The `buttonRole` getter returns `'Despachar Caja'` for admins and `'Solicitar Caja'` for users, so both roles share the same button element with context-aware labelling.
+  </Card>
+  <Card title="Terminar Jornada" icon="flag-checkered">
+    Visible only when `user.role === 'admin'`, this orange button opens the `TerminarJornada` dialog to generate and download the day's PDF report.
+  </Card>
+</CardGroup>
+
+## Role-Based Flows
+
+<Tabs>
+  <Tab title="Admin — Despachar Caja">
+    Administrators dispatch crate sales directly to clients. The `solicitarCajas()` method opens the `DespacharCaja` dialog, passing the full product list and all user-role clients.
+
+    <Steps>
+      <Step title="Open the Dispatch Dialog">
+        Click the blue **Despachar Caja** button. The component calls `GET /admin/all` on initialisation, filters results to `role === 'user'`, and passes them to the dialog alongside the product list from `GET /productos/all`.
+      </Step>
+      <Step title="Select a Client">
+        Choose a client from the dropdown. The dialog binds the selection to `clienteSelected`. Attempting to confirm without a client triggers an alert: *"Debe escoger cliente y la venta no puede ser 0"*.
+      </Step>
+      <Step title="Enter Quantities per Product">
+        For each beer product displayed, enter the number of crates to dispatch. The `validVenta()` method accumulates `p.precio * p.quantity` for every product where `quantity > 0`.
+      </Step>
+      <Step title="Stock Validation">
+        Before the order is submitted, `validVenta()` checks every product. If any `quantity > stock`, the method immediately alerts the user and returns `0`, preventing the request from proceeding.
+      </Step>
+      <Step title="Confirm — Three-Stage API Write">
+        On a valid confirmation the dialog executes three sequential HTTP calls per dispatched product:
+        1. `POST /ventas/create` — creates the parent sale record with `uuid_admin`, `uuid_cliente`, `total_venta`, and `fecha`.
+        2. `POST /producto-ventas/create` — creates a line item with `uuid_producto`, `uuid_venta`, `cantidad`, and `total_parcial`.
+        3. `PUT /productos/edit` — decrements stock by writing back `stock - quantity` alongside the product's `uuid`, `nombre`, and `precio`.
+
+        The dialog closes with `true` once the final product's write completes.
+      </Step>
+    </Steps>
+  </Tab>
+
+  <Tab title="User — Solicitar Caja">
+    Standard users can raise a crate request from the same Home dashboard. Their flow is lighter — no direct stock mutation happens at this stage.
+
+    <Steps>
+      <Step title="Open the Request Dialog">
+        Click the blue **Solicitar Caja** button. Because `user.role === 'user'`, the client list passed to the dialog is pre-filtered to the current user's own `uuid`, so they cannot submit on behalf of others.
+      </Step>
+      <Step title="Review the Request Form">
+        The `SolicitarCaja` dialog opens with the user's own profile pre-selected. The user reviews or enters the relevant details for the crate request.
+      </Step>
+      <Step title="Confirm or Cancel">
+        Clicking **Confirmar** closes the dialog with `true`. Clicking **Cancelar** closes with `false` and no changes are made.
+      </Step>
+    </Steps>
+  </Tab>
+</Tabs>
+
+## Stock Validation Rules
+
+<Note>
+  The `validVenta()` method enforces two hard rules before any API call is made. First, if `quantity > stock` for any product, a browser alert fires immediately and the entire dispatch is blocked — no partial orders are created. Second, if the accumulated `totalVenta` equals `0` **or** no client has been selected, the same blocking alert appears. Both conditions must be satisfied for the order to proceed.
+</Note>
+
+## API Reference
+
+| Method | Endpoint | Purpose |
+|--------|----------|---------|
+| `GET` | `/productos/all` | Load beer products with `uuid`, `nombre`, `precio`, `stock` |
+| `GET` | `/admin/all` | Load all users; filtered to `role === 'user'` for client dropdown |
+| `GET` | `/producto-ventas/all` | Load all line items to compute `totalVenta` |
+| `POST` | `/ventas/create` | Create a parent sale record |
+| `POST` | `/producto-ventas/create` | Create a per-product line item |
+| `PUT` | `/productos/edit` | Decrement product stock after dispatch |
+
+## Terminar Jornada
+
+The **Terminar Jornada** button at the bottom of the Home dashboard is available exclusively to admins. Clicking it opens the `TerminarJornada` dialog, which loads all sales and product data and allows the admin to generate a PDF report for a selected client. See the [End-of-Day Report](/features/end-of-day) page for the full PDF generation workflow.
+
+<Tip>
+  The Home component listens to `window.resize` events and toggles `isMobile` when the viewport crosses 768 px. On mobile, the sidebar collapses automatically to maximise the sales table's available width.
+</Tip>

@@ -1,0 +1,107 @@
+{
+  "projectType": "saas",
+  "projectName": "BodegaX",
+  "projectDescription": "A full-stack Angular web application for managing beer warehouse operations, including sales dispatch, inventory control, order tracking, transaction history, and user administration.",
+  "theme": "almond",
+  "primaryColor": "#040404",
+  "lightColor": "#0a4a67",
+  "darkColor": "#82a5ad",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "User Guide",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "architecture"
+            ]
+          },
+          {
+            "group": "Core Features",
+            "pages": [
+              "features/sales-dispatch",
+              "features/inventory-management",
+              "features/order-tracking",
+              "features/transaction-history",
+              "features/end-of-day"
+            ]
+          },
+          {
+            "group": "Administration",
+            "pages": [
+              "administration/user-management",
+              "administration/roles-permissions",
+              "administration/settings"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "Technical Reference",
+        "groups": [
+          {
+            "group": "Setup & Deployment",
+            "pages": [
+              "technical/prerequisites",
+              "technical/local-setup",
+              "technical/deployment"
+            ]
+          },
+          {
+            "group": "API Reference",
+            "pages": [
+              "api/overview",
+              "api/authentication",
+              "api/products",
+              "api/sales",
+              "api/orders"
+            ]
+          },
+          {
+            "group": "Quality & Compliance",
+            "pages": [
+              "technical/testing",
+              "technical/security",
+              "technical/legal"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Role-based access control with admin and user roles (JWT session-based auth)",
+    "Sales dispatch (Despachar Caja) — admins dispatch beer crate orders to clients",
+    "Inventory management with real-time stock tracking by beer brand",
+    "Order management (Pedidos) — view and track pending customer orders",
+    "Transaction history with expandable per-sale product detail and PDF export",
+    "End-of-day report generation (Terminar Jornada) as downloadable PDF via jsPDF",
+    "Receive inventory (Recibir Caja) — log incoming beer crate stock",
+    "User administration — create, edit, delete users with role assignment",
+    "Responsive Angular 17 frontend with Angular Material UI components",
+    "Spring Boot REST API backend with PostgreSQL database"
+  ],
+  "publicApiSurface": [
+    "POST /admin/login — authenticate user, returns session object with role and uuid",
+    "POST /admin/create — register new user with role, nombre, id, password, direccion",
+    "PUT /admin/edit — update existing user record",
+    "DELETE /admin/delete — remove a user",
+    "GET /admin/all — list all registered users/clients",
+    "GET /productos/all — list all products with stock levels",
+    "PUT /productos/edit — update product stock after a sale",
+    "POST /ventas/create — create a new sale record with uuid_admin, uuid_cliente, total_venta, fecha",
+    "GET /ventas/all — retrieve all sales (history)",
+    "POST /producto-ventas/create — record per-product sale line items (uuid_producto, uuid_venta, cantidad, total_parcial)",
+    "GET /producto-ventas/all — retrieve all product-level sale details",
+    "AppService.logIn(user) — stores session in sessionStorage, sets role observable",
+    "AppService.logOut() — clears session, navigates to /login",
+    "AppService.toggleSidebar() — toggle sidebar visibility state",
+    "AppService.isLogged$ — Observable<boolean> for auth state",
+    "AppService.role$ — Observable<string> for current user role",
+    "CheckLoginGuard — route guard that redirects unauthenticated users to /login",
+    "CheckNotLoginGuard — route guard that redirects already-authenticated users away from /login"
+  ]
+}

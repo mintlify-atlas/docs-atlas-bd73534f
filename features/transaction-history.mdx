@@ -1,0 +1,88 @@
+---
+title: "Reviewing Full Sales Transaction History in BodegaX"
+sidebarTitle: "History"
+description: "Learn how BodegaX builds the sales log from four API endpoints, applies role-based filtering, and renders expandable per-product sale breakdowns."
+---
+
+The History page (`/history`), labelled **Historial** in the interface, provides the complete audit trail of all sales transactions recorded in BodegaX. Unlike a simple list, the page assembles a rich, joined dataset from four separate API endpoints and renders it in a scrollable table where every row can be expanded in-place to reveal the individual product line items that made up the sale. Administrators see the full transaction log across all clients; standard users see only the sales associated with their own account. An admin-only **Terminar Jornada** button at the bottom of the page allows closing the day without leaving the history view.
+
+## Data Sources and Join Logic
+
+The History component fetches data from four endpoints on initialisation, chaining each request inside the previous response's subscription:
+
+<Note>
+  The component builds the joined dataset entirely in memory. Sales are linked to clients by matching `venta.uuid_cliente === client.uuid`. Line items are linked to products by matching `productoVenta.uuid_producto === producto.uuid`, and then linked back to their parent sale by matching `productoVenta.uuid_venta === venta.uuid`. All four datasets must resolve before the full table renders correctly.
+</Note>
+
+| Endpoint | Property | Role in Join |
+|----------|----------|-------------|
+| `GET /admin/all` | `this.client` | Provides `nombre` for each sale's `uuid_cliente` |
+| `GET /ventas/all` | `this.history` | Parent sale records: `uuid`, `uuid_cliente`, `fecha`, `total_venta` |
+| `GET /productos/all` | `this.productos` | Provides `nombre` for each line item's `uuid_producto` |
+| `GET /producto-ventas/all` | `this.productoventas` | Line items: `uuid_venta`, `uuid_producto`, `cantidad`, `total_parcial` |
+
+The join sequence runs as follows:
+1. Each `venta` in `history` is enriched with a `cliente` property by finding the matching entry in `client`.
+2. Each `productoVenta` is enriched with a `producto` property (the brand name) by finding the matching entry in `productos`.
+3. Each `venta` receives a `detalle` array by filtering `productoventas` to entries where `uuid_venta === venta.uuid`.
+
+## Role-Based Filtering
+
+<Tabs>
+  <Tab title="Admin View">
+    Administrators see the **Cliente** column in the history table, which displays the joined client name for each sale. No additional filtering is applied — `this.history` contains all sales across every client. The admin can expand any row to inspect its product breakdown.
+  </Tab>
+  <Tab title="User View">
+    When `user2.role === 'user'`, the component filters `this.history` immediately after fetching it:
+
+    ```typescript
+    this.history = this.history.filter(
+      h => h.uuid_cliente === this.user2.uuid
+    );
+    ```
+
+    This means users only ever see rows belonging to their own UUID. The **Cliente** column is hidden via `*ngIf="role == 'admin'"`, so the table adapts its column set automatically.
+  </Tab>
+</Tabs>
+
+## Viewing a Sale's Product Breakdown
+
+Each row in the history table includes a **ver** link. Clicking it toggles the `venta.vdetalle` boolean on the sale object, causing Angular's `*ngIf` directives to show or hide the expandable detail rows inline — no navigation occurs.
+
+<Steps>
+  <Step title="Locate the Sale in the Table">
+    Scroll through the history table to find the transaction you want to inspect. Each row shows the sale date (`fecha`), monetary total (`total_venta`), and — for admins — the client name.
+  </Step>
+  <Step title="Click 'ver' to Expand">
+    Click the **ver** link in the rightmost column of the target row. The click handler executes `venta.vdetalle = !venta.vdetalle`, toggling the expanded state for that sale only. Other rows remain unaffected.
+  </Step>
+  <Step title="Review the Sub-Header Row">
+    A sub-header row appears immediately below the sale row, displaying the column labels **Producto**, **Cantidad**, and **Total Parcial** to orient the detail view.
+  </Step>
+  <Step title="Inspect Per-Product Line Items">
+    One detail row renders per entry in `venta.detalle`. Each row shows the product name (`detalle.producto`), crate quantity (`detalle.cantidad`), and the partial monetary total for that product (`detalle.total_parcial`).
+  </Step>
+  <Step title="Collapse the Detail">
+    Click **ver** again to set `venta.vdetalle` back to `false`, collapsing the detail rows and returning the table to its compact view.
+  </Step>
+</Steps>
+
+## Table Column Reference
+
+| Column | Visibility | Source Field |
+|--------|------------|--------------|
+| **Cliente** | Admin only (`role === 'admin'`) | `venta.cliente` (joined from `client`) |
+| **Fecha** | All roles | `venta.fecha` |
+| **Total** | All roles | `venta.total_venta` |
+| **ver** | All roles | Toggles `venta.vdetalle` |
+| **Producto** *(detail)* | When `vdetalle === true` | `detalle.producto` (joined from `productos`) |
+| **Cantidad** *(detail)* | When `vdetalle === true` | `detalle.cantidad` |
+| **Total Parcial** *(detail)* | When `vdetalle === true` | `detalle.total_parcial` |
+
+## Terminar Jornada
+
+The **Terminar Jornada** button is rendered at the bottom of the History page only when `user2.role === 'admin'`. Clicking it calls `this.dialog.open(TerminarJornada, ...)`, passing `this.client` as the client list. See the [End-of-Day Report](/features/end-of-day) page for the full PDF generation workflow.
+
+<Accordion title="Subscription Chain and Loading Order">
+  The History component uses nested HTTP subscriptions rather than RxJS operators like `forkJoin`. This means the four API calls execute sequentially: clients → sales (with role filter and client join) → products → product-ventas (with product name join and sale detail grouping). The table only renders fully populated data once all four responses have resolved. In slow network environments, the table may initially appear empty or partially filled while the chain completes.
+</Accordion>

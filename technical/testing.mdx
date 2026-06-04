@@ -1,0 +1,216 @@
+---
+title: "Testing Strategy and Test Cases for BodegaX"
+sidebarTitle: "Testing"
+description: "Complete testing plan for BodegaX: Karma/Jasmine unit tests, Postman API tests, Selenium automation, JMeter performance, and OWASP ZAP security scans."
+---
+
+BodegaX follows a multi-layered testing strategy that covers unit tests at the Angular component level, API contract validation, end-to-end UI automation, load testing, and security scanning. Every module — authentication, inventory, orders, user administration, and reporting — has defined test cases with explicit inputs and expected outcomes, ensuring the application reaches production in a verified and stable state.
+
+## Test Environment Setup
+
+The Angular frontend uses **Karma** as the test runner paired with the **Jasmine** behavior-driven framework. Both are installed as dev dependencies in `package.json` alongside Chrome Launcher (for headless browser execution) and a coverage reporter.
+
+| Package | Version |
+|---|---|
+| `karma` | ~6.4.0 |
+| `karma-jasmine` | ~5.1.0 |
+| `karma-chrome-launcher` | ~3.2.0 |
+| `karma-coverage` | ~2.2.0 |
+| `jasmine-core` | ~5.1.0 |
+| `@types/jasmine` | ~5.1.0 |
+
+### Running the Test Suite
+
+<Steps>
+  <Step title="Install dependencies">
+    Make sure all packages are installed before running tests:
+    ```bash
+    npm install
+    ```
+  </Step>
+  <Step title="Run all unit tests">
+    Execute the full Jasmine test suite via the Angular CLI script defined in `package.json`:
+    ```bash
+    ng test
+    ```
+    Karma launches a Chrome instance, runs every `.spec.ts` file it finds, and streams pass/fail results to the terminal.
+  </Step>
+  <Step title="Run tests with coverage">
+    To generate an HTML coverage report under `coverage/`:
+    ```bash
+    ng test --code-coverage
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  After running `ng test --code-coverage`, open `coverage/bodega-x-angular/index.html` in your browser to explore line-by-line coverage for every component and service. Aim for 100% coverage on critical auth and guard logic.
+</Note>
+
+## Spec File Structure
+
+Each Angular component and service ships with a corresponding `.spec.ts` file. Below are two representative examples taken directly from the source.
+
+### AppService Spec
+
+The root service test verifies that Angular's dependency injection correctly instantiates `AppService`:
+
+```typescript
+import { TestBed } from '@angular/core/testing';
+import { AppService } from './app.service';
+
+describe('AppService', () => {
+  let service: AppService;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(AppService);
+  });
+
+  it('should be created', () => {
+    expect(service).toBeTruthy();
+  });
+});
+```
+
+### HomeComponent Spec
+
+The home component test uses `ComponentFixture` to compile the component and confirm it mounts without errors:
+
+```typescript
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { HomeComponent } from './home.component';
+
+describe('HomeComponent', () => {
+  let component: HomeComponent;
+  let fixture: ComponentFixture<HomeComponent>;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      declarations: [HomeComponent]
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(HomeComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('should create', () => {
+    expect(component).toBeTruthy();
+  });
+});
+```
+
+Other spec files in the project follow the same pattern: `app.component.spec.ts`, `checkbox.component.spec.ts`, and `history.component.spec.ts` all use `TestBed` + `ComponentFixture` to bootstrap each component in isolation.
+
+## Functional Test Cases
+
+The test plan organizes functional cases into five modules. All cases listed below have been executed and verified (✅).
+
+### Authentication & Security
+
+<CardGroup cols={2}>
+  <Card title="AU-01 — Valid Login" icon="circle-check">
+    **Input:** Correct username and password  
+    **Expected:** Successful access to the main dashboard
+  </Card>
+  <Card title="AU-02 — Invalid Login" icon="circle-xmark">
+    **Input:** Wrong username or password  
+    **Expected:** Error message displayed; no access granted
+  </Card>
+  <Card title="AU-03 — Logout" icon="arrow-right-from-bracket">
+    **Input:** Authenticated user clicks logout  
+    **Expected:** Session cleared; redirect to `/login`
+  </Card>
+  <Card title="AU-04 — Account Lockout" icon="lock">
+    **Input:** 5 consecutive failed login attempts  
+    **Expected:** Temporary account lock applied
+  </Card>
+</CardGroup>
+
+### Inventory Management
+
+| ID | Test Case | Input | Expected Result |
+|---|---|---|---|
+| INV-01 | Add new product | Full product data | Product registered in the system |
+| INV-02 | Modify existing product | Product ID + updated fields | Product record updated correctly |
+| INV-03 | Delete product | Product ID | Product removed from the database |
+| INV-04 | Query inventory with filter | Search filter criteria | Filtered product list returned |
+
+### Orders & Sales
+
+| ID | Test Case | Input | Expected Result |
+|---|---|---|---|
+| PED-01 | Create new order | Order details and client data | Order registered correctly |
+| PED-02 | Modify existing order | Order ID + new data | Order updated successfully |
+| PED-03 | Cancel order | Order ID | Order deleted from the system |
+| PED-04 | Generate invoice | Confirmed order | PDF generated with full sale details |
+
+### User Administration
+
+| ID | Test Case | Input | Expected Result |
+|---|---|---|---|
+| USR-01 | Register new user | Complete user data | User registered in the system |
+| USR-02 | Assign role to user | Existing user + new role | Role assigned correctly |
+| USR-03 | Deactivate user | User ID | User account disabled in the system |
+
+### Reports & Data Analysis
+
+| ID | Test Case | Input | Expected Result |
+|---|---|---|---|
+| REP-01 | Generate sales report | Date range | Report generated correctly |
+| REP-02 | Export report to Excel | Report data | `.xlsx` file downloaded |
+
+## Test Tooling Overview
+
+<CardGroup cols={2}>
+  <Card title="Postman" icon="paper-plane">
+    **API testing.** Each Spring Boot REST endpoint is validated for correct HTTP status codes, response shapes, and error handling under both valid and invalid inputs.
+  </Card>
+  <Card title="Selenium" icon="browser">
+    **Frontend automation.** End-to-end browser flows — login, inventory edits, order creation — are scripted and replayed against the running Angular app.
+  </Card>
+  <Card title="Apache JMeter" icon="gauge-high">
+    **Performance testing.** Load scenarios simulate up to 500 concurrent users to verify the 2-second response-time SLA defined in the non-functional requirements.
+  </Card>
+  <Card title="OWASP ZAP" icon="shield-halved">
+    **Security scanning.** Automated active scans detect SQL injection, XSS, and CSRF attack surfaces before each production release.
+  </Card>
+</CardGroup>
+
+## Test Types
+
+<Accordion title="Functional Tests">
+  Each module is exercised against its requirements specification. Testers verify that every user-facing action — adding a product, placing an order, generating an invoice — behaves exactly as the functional requirements describe, with no missing fields and no data corruption.
+</Accordion>
+
+<Accordion title="Integration Tests">
+  Integration tests confirm that the Angular frontend and Spring Boot backend communicate correctly over REST/JSON. This includes verifying that JWT tokens are correctly sent, that the PostgreSQL schema matches the API's expected payloads, and that cascading operations (e.g., cancelling an order updates inventory stock) work end-to-end.
+</Accordion>
+
+<Accordion title="Usability Tests">
+  Real-user sessions are observed to confirm that new operators can learn the system within 4 hours (RNF01) and that navigation between inventory, orders, and reports is intuitive without training prompts.
+</Accordion>
+
+<Accordion title="Security Tests">
+  OWASP ZAP performs automated active scans against a staging deployment. Penetration testers also manually probe authentication endpoints for token leakage, privilege escalation, and injection vectors.
+</Accordion>
+
+<Accordion title="Performance Tests">
+  JMeter scenarios ramp up to 500 concurrent virtual users over a 10-minute window. Each simulated user authenticates, queries inventory, and creates an order. All server response times must remain below 2 seconds, and no errors may occur above a 0.1% threshold.
+</Accordion>
+
+## Acceptance Criteria
+
+<CardGroup cols={2}>
+  <Card title="Critical Cases" icon="circle-check">
+    **100%** of critical test cases (all AU, INV, PED, and USR cases) must pass before a build is approved for production deployment.
+  </Card>
+  <Card title="No High-Priority Blockers" icon="triangle-exclamation">
+    Zero open **blocker** or **critical** severity defects are allowed at release. High-priority issues must be resolved and re-tested before sign-off.
+  </Card>
+</CardGroup>
+
+<Tip>
+  Integrate `ng test --watch=false --code-coverage` into your CI pipeline (GitHub Actions, GitLab CI, or Cloud Build) so every pull request automatically blocks merge if unit tests regress or coverage drops below the established threshold.
+</Tip>

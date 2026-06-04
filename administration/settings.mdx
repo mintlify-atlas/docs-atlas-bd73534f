@@ -1,0 +1,183 @@
+---
+title: "BodegaX Application Settings and Configuration"
+sidebarTitle: "Settings"
+description: "Configure BodegaX system behaviour, manage sessions, control sidebar visibility, and understand browser and API requirements for administrators."
+---
+
+The Settings page (`/settings`) is the administrative control centre for BodegaX. It surfaces user management tools, system controls such as the workday-termination flow, and sidebar navigation toggles — all in a single, auth-guarded view. Only users whose session carries `role: 'admin'` should access this page; regular warehouse users are directed away by the application's route and UI logic. This page covers session management, sidebar configuration, browser compatibility, screen-resolution requirements, and the API base URL — the operational details that keep BodegaX running smoothly day to day.
+
+<Note>
+  User creation, editing, and deletion are covered in depth on the [User Management](/administration/user-management) page. This page focuses on the broader system-level settings and configuration concerns.
+</Note>
+
+## Accessing the Settings Page
+
+The Settings route (`/settings`) is protected by `CheckLoginGuard`, which redirects unauthenticated visitors to `/login`. Once authenticated, the component reads the active session from `sessionStorage['bodegax']` on initialisation:
+
+```typescript
+user5 = JSON.parse(sessionStorage.getItem("bodegax") || "{'role': ''}");
+```
+
+The logged-in user's `nombre` field is displayed in the top-right corner of the page header. Admins also see the **Terminar Jornada** button, which is absent for `user`-role sessions.
+
+## Session Management
+
+BodegaX sessions live entirely in the browser's `sessionStorage` under the key `"bodegax"`. The session object is a serialised JSON document that includes the user's `nombre`, `role`, `uuid`, and other account fields written by `AppService.logIn()` at authentication time.
+
+### Logging Out
+
+Calling `AppService.logOut()` performs three actions atomically:
+
+```typescript
+logOut() {
+  sessionStorage.removeItem('bodegax'); // 1. Erase the session token
+  this.isLogged.next(false);            // 2. Broadcast logged-out state to all subscribers
+  this.role.next('client');             // 3. Reset the role observable to its default
+  this.router.navigate(['/login']);     // 4. Navigate to the login screen
+}
+```
+
+After `logOut()` completes, any component still subscribed to `isLogged$` or `role$` receives the updated values immediately thanks to the `BehaviorSubject` pattern.
+
+<Tip>
+  When switching between an `admin` account and a `user` account during testing or support work, always click **Log Out** first to clear the current session before logging in with different credentials. Because BodegaX stores its session in `sessionStorage` (not `localStorage`), the session is automatically discarded when the browser tab is closed — but within the same tab, an explicit logout is required to switch accounts cleanly.
+</Tip>
+
+## Sidebar Visibility Controls
+
+Every page in BodegaX features a collapsible left sidebar. Its open/closed state is managed centrally by `AppService` using a `BehaviorSubject<boolean>` so that all pages stay in sync regardless of which component triggers the toggle.
+
+### AppService Sidebar API
+
+```typescript
+// Observable — components subscribe to reactively update the layout
+get showSidebar$(): Observable<boolean> {
+  return this.showSidebar.asObservable();
+}
+
+// Toggle between open and closed
+toggleSidebar() {
+  if (this.showSidebar.getValue()) {
+    this.showSidebar.next(false);
+  } else {
+    this.showSidebar.next(true);
+  }
+}
+
+// Explicitly open the sidebar
+openSidebar() {
+  this.showSidebar.next(true);
+}
+
+// Explicitly close the sidebar
+closeSidebar() {
+  this.showSidebar.next(false);
+}
+```
+
+The Settings page triggers the toggle via the hamburger menu icon in the top-left corner:
+
+```typescript
+openSidebar() {
+  this.appSvc.toggleSidebar(); // Delegates to AppService
+  this.sidebarOpen = !this.sidebarOpen; // Keeps local state in sync
+}
+```
+
+### Mobile Sidebar Behaviour
+
+`SettingsComponent` also tracks the viewport width to adapt the layout for smaller screens:
+
+```typescript
+isMobile: boolean = window.innerWidth <= 768;
+
+constructor(...) {
+  window.addEventListener('resize', () => {
+    this.isMobile = window.innerWidth <= 768;
+  });
+}
+
+get shouldShowUserName(): boolean {
+  return !this.sidebarOpen || !this.isMobile || window.innerWidth > 768;
+}
+```
+
+When `isMobile` is `true` (viewport ≤ 768 px), the username label in the header is hidden to save horizontal space.
+
+## Browser and Device Requirements
+
+<CardGroup cols={2}>
+  <Card title="Supported Browsers" icon="browser">
+    BodegaX is tested and supported on the latest stable releases of **Chrome**, **Firefox**, **Edge**, and **Safari**. Older browser versions or non-standard engines may encounter rendering issues with Angular Material components.
+  </Card>
+  <Card title="Screen Resolution" icon="display">
+    The minimum recommended resolution is **1366 × 768 px**. The responsive layout adapts for mobile viewports at the 768 px breakpoint, but the full admin interface (tables, dialogs, sidebar) is optimised for desktop screens.
+  </Card>
+</CardGroup>
+
+## API Base URL Configuration
+
+All HTTP calls in BodegaX target a hard-coded base URL of `http://localhost:8080`. This value is embedded directly in every component file that makes API requests — there is no environment-variable system or Angular `environment.ts` configuration in the current version.
+
+Example calls from `settings.component.ts` and `user-form-message.ts`:
+
+```typescript
+// Settings component
+this.http.get("http://localhost:8080/admin/all")
+this.http.delete("http://localhost:8080/admin/delete", { body: user })
+
+// UserFormDialog
+this.http.post("http://localhost:8080/admin/create", { ... })
+this.http.put("http://localhost:8080/admin/edit",    { ... })
+
+// RegisterComponent
+this.http.post("http://localhost:8080/admin/create", { ... })
+this.http.post("http://localhost:8080/admin/login",  { ... })
+```
+
+<Warning>
+  The API base URL (`http://localhost:8080`) is **not environment-configurable** in the current version of BodegaX. To point the application at a remote or staging backend, you must perform a find-and-replace across all component TypeScript files and rebuild the Angular application. A future improvement would be to centralise this in Angular's `environment.ts` files or an `HTTP_INTERCEPTOR` that prepends the base URL automatically.
+</Warning>
+
+## Frequently Asked Settings Questions
+
+<Accordion title="How do I change the warehouse name displayed in the Settings header?">
+  The **Nombre de Bodega** text field visible in the Settings page is present in the HTML template but its save functionality (`guardar()`) is not yet implemented in the current version of the codebase. The field exists as a UI placeholder for a future configuration feature. For now, the warehouse name displayed in the header is taken from the authenticated user's `nombre` field stored in `sessionStorage['bodegax']`.
+</Accordion>
+
+<Accordion title="Why do I see 'Terminar Jornada' on the Settings page?">
+  **Terminar Jornada** (End Workday) is an admin-only action available throughout the BodegaX interface, including the Settings page. Clicking it opens the `TerminarJornada` dialog, which processes end-of-day operations for all active warehouse clients. Regular `user`-role accounts do not see this button because the template conditionally renders it based on the session role.
+</Accordion>
+
+<Accordion title="Can two admins be logged in at the same time?">
+  Yes. Because BodegaX sessions are stored in `sessionStorage` (which is tab-isolated in modern browsers), two different browser tabs — or two different browsers — can maintain independent admin sessions simultaneously. Each tab's session is independent and does not interfere with the other.
+</Accordion>
+
+<Accordion title="What happens to the session when I close the browser tab?">
+  `sessionStorage` is cleared automatically by the browser when the tab or window is closed. The next time BodegaX is opened, `AppService` finds no entry under `"bodegax"` and sets `isLogged` to `false`, sending the user to `/login`. No manual logout is needed between sessions.
+</Accordion>
+
+<Accordion title="How do I deploy BodegaX to a server instead of localhost?">
+  You need to update the hard-coded `http://localhost:8080` base URL in every component TypeScript file to point to your production Spring Boot server address. After updating, rebuild the Angular application with `ng build --configuration production` and serve the output from `/dist` using a web server such as Nginx or Apache. Ensure your Spring Boot application's CORS configuration allows requests from the Angular app's origin.
+</Accordion>
+
+<Accordion title="What is the minimum PostgreSQL version required?">
+  BodegaX's Spring Boot backend manages all database schema creation and migrations. Verify the specific PostgreSQL version requirement in the backend's `application.properties` or `pom.xml`. Generally, PostgreSQL 12 or later is recommended for compatibility with Spring Boot's JPA/Hibernate layer.
+</Accordion>
+
+## Settings Page Component Reference
+
+| Property / Method | Type | Description |
+|---|---|---|
+| `sidebarOpen` | `boolean` | Local flag tracking whether the sidebar is expanded; initialised to `true`. |
+| `isMobile` | `boolean` | `true` when `window.innerWidth <= 768`; recalculated on every window resize event. |
+| `usuarios` | `any[]` | Array of user objects populated by `GET /admin/all` on component init. |
+| `user5` | `object` | Parsed session object from `sessionStorage['bodegax']`; provides `nombre` for the header. |
+| `ngOnInit()` | `void` | Lifecycle hook — calls `getUsers()` to pre-populate the user table. |
+| `getUsers()` | `void` | Issues `GET /admin/all` and assigns the response to `usuarios`. |
+| `crear()` | `void` | Opens `UserFormDialog` with no data (new-user mode). |
+| `editar(user)` | `void` | Opens `UserFormDialog` pre-filled with the selected user's data (edit mode). |
+| `eliminar(user)` | `void` | Opens `ConfirmDialog`; on confirmation issues `DELETE /admin/delete` with the user in the body. |
+| `terminar()` | `void` | Opens `TerminarJornada` dialog for end-of-day workday closure. |
+| `openSidebar()` | `void` | Calls `AppService.toggleSidebar()` and flips the local `sidebarOpen` flag. |
+| `shouldShowUserName` | `boolean` (getter) | Returns `true` when the username label should be visible based on sidebar and viewport state. |

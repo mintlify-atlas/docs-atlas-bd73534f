@@ -1,0 +1,143 @@
+---
+title: "Generating End-of-Day PDF Reports with Terminar Jornada"
+sidebarTitle: "End-of-Day Report"
+description: "Step-by-step guide to generating consolidated client sales PDF reports in BodegaX using the Terminar Jornada dialog, jsPDF, and jspdf-autotable."
+---
+
+The **Terminar Jornada** (End of Day) feature allows administrators to close out the working day by generating a consolidated PDF sales report for a selected client. The report is produced entirely in the browser using [jsPDF](https://github.com/parallax/jsPDF) (`^2.5.2`) and [jspdf-autotable](https://github.com/simonbengtsson/jsPDF-AutoTable) (`^3.8.4`) — no server-side rendering is involved. The resulting file, `Jornada.pdf`, is downloaded directly to the user's machine the moment the admin clicks **Confirmar**. The **Terminar Jornada** button is available on the Home, Orders, History, and Management pages, always restricted to users with `role === 'admin'`.
+
+<Note>
+  The `TerminarJornada` component depends on `jsPDF ^2.5.2` and `jspdf-autotable ^3.8.4`. Confirm these packages are present in your `package.json` before deploying. The component imports them as `import { jsPDF } from "jspdf"` and `import autoTable from 'jspdf-autotable'`.
+</Note>
+
+## Triggering the Dialog
+
+<CardGroup cols={2}>
+  <Card title="Home Page" icon="house">
+    The orange **Terminar Jornada** button on `/home` calls `terminar()`, which opens `TerminarJornada` with the full client list and `title: ''`.
+  </Card>
+  <Card title="Orders Page" icon="clipboard-list">
+    The same button on `/orders` calls `terminar()` but is visible only when `user.role === 'admin'`. The dialog receives the same client list.
+  </Card>
+  <Card title="History Page" icon="clock-rotate-left">
+    On `/history`, the button is conditionally rendered with `*ngIf="user2.role === 'admin'"` and passes `this.client` (already fetched) to the dialog.
+  </Card>
+  <Card title="Management Page" icon="warehouse">
+    The **Terminar Jornada** button on `/management` is also admin-only, ensuring warehouse operators can close the day without switching pages.
+  </Card>
+</CardGroup>
+
+## PDF Generation Workflow
+
+<Steps>
+  <Step title="Dialog Opens — Four Data Fetches">
+    When `TerminarJornada` is constructed, it immediately chains four HTTP GET requests:
+    1. `GET /admin/all` → `this.client` (all users, used to resolve client names)
+    2. `GET /ventas/all` → `this.history` (all sales, each enriched with a `cliente` name)
+    3. `GET /productos/all` → `this.productos` (all products, used to resolve product names)
+    4. `GET /producto-ventas/all` → `this.productoventas` (all line items, enriched with `producto` name and grouped into `venta.detalle`)
+  </Step>
+  <Step title="Admin Selects a Client">
+    The dialog presents a dropdown populated from `this.clientes` (passed as dialog data from the parent component). The admin selects the client whose report they want to generate. The selection is bound to `clienteSelected` (the client's `uuid`).
+  </Step>
+  <Step title="Validate Client Selection">
+    When the admin clicks **Confirmar**, the `confirmar()` method first checks whether `clienteSelected` is empty. If it is, a browser alert fires — *"Debe escoger cliente"* — and the function returns early. No PDF is created until a client is chosen.
+  </Step>
+  <Step title="Initialise the PDF Document">
+    A new `jsPDF` instance is created with default portrait A4 settings. The page width is read via `doc.internal.pageSize.width || doc.internal.pageSize.getWidth()` to support both older and newer jsPDF API versions.
+  </Step>
+  <Step title="Write Admin and Client Headers">
+    The admin's details — sourced from `this.myUser` (parsed from `sessionStorage` key `bodegax`) — are centred at the top of the page:
+
+    ```typescript
+    doc.text(user.nombre,    w / 2, 10, { align: 'center' });
+    doc.text(user.id,        w / 2, 20, { align: 'center' });
+    doc.text(user.direccion, w / 2, 30, { align: 'center' });
+    ```
+
+    Client information is then written left-aligned:
+
+    ```typescript
+    doc.text(`cliente: ${client.nombre}`, 20, 40);
+    doc.text(`ID Cliente: ${client.uuid}`,  20, 50);
+    ```
+  </Step>
+  <Step title="Filter Sales for the Selected Client">
+    Sales are filtered to the selected client's UUID:
+
+    ```typescript
+    const ventas = this.history.filter(
+      v => v.uuid_cliente === this.clienteSelected
+    );
+    ```
+
+    If `ventas.length === 0`, the dialog writes *"No hay ventas registradas para este cliente."* at position `(20, 60)` and immediately calls `doc.save('Jornada.pdf')` before returning. The PDF is still downloaded even when there are no sales.
+  </Step>
+  <Step title="Consolidate Products with a Map">
+    To avoid duplicating product rows when the same beer appears across multiple sales, a `Map` keyed by product name consolidates all quantities and totals:
+
+    ```typescript
+    let myMap = new Map<string, { cantidad: number; total: number }>();
+
+    ventas.forEach(v => {
+      v.detalle.forEach((d: any) => {
+        if (myMap.has(d.producto)) {
+          const found = myMap.get(d.producto)!;
+          found.cantidad += d.cantidad;
+          found.total    += d.total_parcial;
+        } else {
+          myMap.set(d.producto, {
+            cantidad: d.cantidad,
+            total:    d.total_parcial
+          });
+        }
+      });
+    });
+    ```
+
+    After the loop, the Map is converted into the `rows` array expected by `autoTable`:
+
+    ```typescript
+    const rows: any[] = [];
+    myMap.forEach((value, key) => {
+      rows.push([key, value.cantidad, value.total]);
+    });
+    ```
+  </Step>
+  <Step title="Render the AutoTable and Save">
+    `autoTable` renders the consolidated product table with a 50 px top margin (to clear the header text) and a three-column header row:
+
+    ```typescript
+    autoTable(doc, {
+      head: [['Producto', 'cantidad', 'total']],
+      body: rows,
+      margin: { top: 50 },
+    });
+
+    doc.save('Jornada.pdf');
+    ```
+
+    The browser immediately triggers a file download named `Jornada.pdf`.
+  </Step>
+</Steps>
+
+## PDF Structure Reference
+
+| Section | Content | Position |
+|---------|---------|----------|
+| Admin name | `user.nombre` — centred | y = 10 |
+| Admin ID | `user.id` — centred | y = 20 |
+| Admin address | `user.direccion` — centred | y = 30 |
+| Client name | `cliente: {client.nombre}` — left | y = 40 |
+| Client UUID | `ID Cliente: {client.uuid}` — left | y = 50 |
+| Product table | `autoTable` with Producto / cantidad / total columns | top margin = 50 |
+
+## Empty Sales Behaviour
+
+<Warning>
+  If no sales exist in `this.history` for the selected client (`ventas.length === 0`), the PDF will contain the admin and client header information followed by the message *"No hay ventas registradas para este cliente."* The file is still saved as `Jornada.pdf` and downloaded immediately. Always verify data is present for the target client before generating the report to avoid confusion.
+</Warning>
+
+## Cancelling the Dialog
+
+Clicking **Cancelar** inside the `TerminarJornada` dialog calls `this.mydialog.close(false)`. No PDF is generated, no data is mutated, and the parent component receives `false` from its `afterClosed()` subscription.
